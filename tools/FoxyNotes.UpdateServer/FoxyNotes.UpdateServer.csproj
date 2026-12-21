@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FoxyNotes.UpdateServer</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FoxyNotes.Application\FoxyNotes.Application.csproj" />
+    <ProjectReference Include="..\..\src\FoxyNotes.Infrastructure\FoxyNotes.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

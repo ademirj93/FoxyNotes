@@ -1,0 +1,86 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FoxyNotes.UI.ViewModels"
+        xmlns:conv="using:FoxyNotes.UI.Converters"
+        xmlns:controls="using:FoxyNotes.UI.Controls"
+        x:Class="FoxyNotes.UI.Views.ManageNoteTagsWindow"
+        x:DataType="vm:ManageNoteTagsDialogViewModel"
+        Title="Tags da nota"
+        Width="420"
+        Height="470"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Border Padding="22">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
+      <StackPanel Grid.Row="0" Spacing="4">
+        <TextBlock Text="Gerenciar tags da nota" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+        <TextBlock Text="Selecione uma ou mais tags para associar a esta nota." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+      </StackPanel>
+
+      <TextBox Grid.Row="1"
+               Text="{Binding SearchQuery}"
+               PlaceholderText="Pesquisar tags existentes..."
+               CornerRadius="8" />
+
+      <ScrollViewer Grid.Row="2">
+        <Panel>
+          <TextBlock Text="Nenhuma tag encontrada."
+                     IsVisible="{Binding HasNoTags}"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource TextMutedBrush}" />
+
+          <ItemsControl ItemsSource="{Binding FilteredTags}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SelectableTagItemViewModel">
+                <CheckBox IsChecked="{Binding IsAssigned}" Margin="0,2">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Border Width="10"
+                            Height="10"
+                            CornerRadius="5"
+                            Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}"
+                            VerticalAlignment="Center" />
+                    <controls:IconGlyphControl IconKey="{Binding IconKey}"
+                                               IconType="{Binding IconType}"
+                                               GlyphSize="14"
+                                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </CheckBox>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Panel>
+      </ScrollViewer>
+
+      <StackPanel Grid.Row="3" Spacing="6">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBox Grid.Column="0"
+                   Text="{Binding NewTagName}"
+                   PlaceholderText="Criar nova tag..."
+                   MaxLength="60" />
+          <Button Grid.Column="1"
+                  Content="+ Criar"
+                  Command="{Binding QuickCreateTagCommand}"
+                  Padding="12,7" />
+        </Grid>
+        <TextBlock Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   Foreground="{DynamicResource DangerBrush}"
+                   FontSize="12" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Content="Cancelar" Command="{Binding CancelCommand}" Padding="14,7" />
+        <Button Content="Aplicar tags"
+                Command="{Binding ConfirmCommand}"
+                Background="{DynamicResource AccentPrimaryBrush}"
+                Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                FontWeight="SemiBold"
+                Padding="16,7" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

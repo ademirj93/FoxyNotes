@@ -1,0 +1,112 @@
+using System.Reflection;
+using FoxyNotes.Domain.Common;
+using FoxyNotes.Domain.Documents;
+using FoxyNotes.UI.Icons;
+using FoxyNotes.UI.ViewModels;
+using Xunit;
+
+namespace FoxyNotes.IntegrationTests;
+
+public sealed class BlockEditorAndIconCatalogTests
+{
+    [Fact]
+    public void All_Catalog_Bootstrap_Icons_Should_Exist_As_Embedded_Avalonia_Assets()
+    {
+        Assembly uiAssembly = typeof(IconCatalog).Assembly;
+        string[] resources = uiAssembly.GetManifestResourceNames();
+
+        // Avalonia embeds Assets/** inside !AvaloniaResources; verify source SVG files and catalog keys are non-empty and unique
+        Assert.NotEmpty(resources);
+        Assert.Equal(
+            IconCatalog.BootstrapIcons.Count,
+            IconCatalog.BootstrapIcons.Select(i => i.Key).Distinct(StringComparer.Ordinal).Count());
+
+        string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string iconsFolder = Path.Combine(repoRoot, "src", "FoxyNotes.UI", "Assets", "Icons", "Bootstrap");
+        Assert.True(Directory.Exists(iconsFolder), $"Expected Bootstrap icons directory at {iconsFolder}");
+
+        foreach (IconCatalogEntry entry in IconCatalog.BootstrapIcons)
+        {
+            string svgPath = Path.Combine(iconsFolder, $"{entry.Key}.svg");
+            Assert.True(File.Exists(svgPath), $"Missing local SVG asset for catalog icon '{entry.Key}' at '{svgPath}'.");
+        }
+    }
+
+    [Fact]
+    public void IconCatalog_Filter_Should_Filter_By_Category_And_Query()
+    {
+        IReadOnlyList<IconCatalogEntry> techIcons = IconCatalog.Filter(IconType.BootstrapIcon, "Ideias e Tecnologia", "banco");
+        Assert.Contains(techIcons, i => i.Key == "database");
+
+        IReadOnlyList<IconCatalogEntry> emojis = IconCatalog.Filter(IconType.Emoji, "Todas", "raposa");
+        Assert.Contains(emojis, e => e.Key == "🦊");
+    }
+
+    [Theory]
+    [InlineData("# ", NoteBlockType.Heading1, false)]
+    [InlineData("## ", NoteBlockType.Heading2, false)]
+    [InlineData("### ", NoteBlockType.Heading3, false)]
+    [InlineData("- ", NoteBlockType.BulletedList, false)]
+    [InlineData("1. ", NoteBlockType.NumberedList, false)]
+    [InlineData("[] ", NoteBlockType.Checklist, false)]
+    [InlineData("[x] ", NoteBlockType.Checklist, true)]
+    [InlineData("> ", NoteBlockType.Quote, false)]
+    [InlineData("```", NoteBlockType.Code, false)]
+    public void Block_Markdown_Shortcut_Should_Transform_Paragraph_Type(
+        string shortcut,
+        NoteBlockType expectedType,
+        bool expectedChecked)
+    {
+        var blockVm = new NoteBlockViewModel(NoteBlock.Paragraph());
+
+        blockVm.RawMarkupText = shortcut;
+
+        Assert.Equal(expectedType, blockVm.BlockType);
+        Assert.Equal(expectedChecked, blockVm.IsChecked);
+        Assert.Equal(string.Empty, blockVm.RawMarkupText);
+    }
+
+    [Fact]
+    public void NoteEditorViewModel_Should_Split_Continue_Lists_And_Renumber_Automatically()
+    {
+        var editor = new NoteEditorViewModel();
+        editor.LoadNote(new FoxyNotes.Application.Models.NoteDetailDto(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Geral",
+            "#6366F1",
+            "Teste",
+            new NoteDocument(1, [NoteBlock.NumberedList("Primeiro item")]),
+            "📝",
+            IconType.Emoji,
+            false,
+            false,
+            false,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            1,
+            SyncStatus.LocalOnly,
+            []));
+
+        NoteBlockViewModel first = Assert.Single(editor.Blocks);
+        Assert.Equal("1.", first.ListNumberLabel);
+
+        // Split at end -> creates item 2 as NumberedList
+        editor.SplitBlock(first, first.RawMarkupText.Length);
+        Assert.Equal(2, editor.Blocks.Count);
+        Assert.Equal(NoteBlockType.NumberedList, editor.Blocks[1].BlockType);
+        Assert.Equal("2.", editor.Blocks[1].ListNumberLabel);
+
+        // Press Enter on empty second item -> exits NumberedList back to Paragraph
+        editor.SplitBlock(editor.Blocks[1], 0);
+        Assert.Equal(2, editor.Blocks.Count);
+        Assert.Equal(NoteBlockType.Paragraph, editor.Blocks[1].BlockType);
+
+        // Move paragraph up before numbered item
+        editor.SetActiveBlock(editor.Blocks[1]);
+        editor.MoveActiveBlockUpCommand.Execute(null);
+        Assert.Equal(NoteBlockType.Paragraph, editor.Blocks[0].BlockType);
+        Assert.Equal(NoteBlockType.NumberedList, editor.Blocks[1].BlockType);
+        Assert.Equal("1.", editor.Blocks[1].ListNumberLabel);
+    }
+}

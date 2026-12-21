@@ -1,0 +1,144 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FoxyNotes.UI.ViewModels"
+        xmlns:controls="using:FoxyNotes.UI.Controls"
+        x:Class="FoxyNotes.UI.Views.IconPickerWindow"
+        x:DataType="vm:IconPickerViewModel"
+        Title="{Binding TitleText}"
+        Width="520"
+        Height="540"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Window.Styles>
+    <Style Selector="Button.tab-btn">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,7" />
+    </Style>
+    <Style Selector="Button.tab-btn.active">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.cat-chip">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Button.cat-chip.active">
+      <Setter Property="Background" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryForegroundBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.glyph-tile">
+      <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Width" Value="52" />
+      <Setter Property="Height" Value="52" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.glyph-tile:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource ItemSelectedBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <Border Padding="20">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
+      <!-- Tabs -->
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+          <Button Classes="tab-btn"
+                  Classes.active="{Binding IsBootstrapTabActive}"
+                  IsVisible="{Binding AllowBootstrapIcons}"
+                  Content="Bootstrap Icons"
+                  Command="{Binding SwitchToBootstrapCommand}" />
+          <Button Classes="tab-btn"
+                  Classes.active="{Binding IsEmojiTabActive}"
+                  Content="Emojis"
+                  Command="{Binding SwitchToEmojisCommand}" />
+        </StackPanel>
+        <Button Grid.Column="1" Content="Fechar" Command="{Binding CancelCommand}" Padding="12,6" />
+      </Grid>
+
+      <!-- Search -->
+      <TextBox Grid.Row="1"
+               Text="{Binding SearchQuery}"
+               PlaceholderText="Pesquisar ícone ou emoji por nome..."
+               CornerRadius="8"
+               Padding="10,7" />
+
+      <!-- Category Filter -->
+      <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Categories}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" Spacing="6" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CategoryChipViewModel">
+              <Button Classes="cat-chip"
+                      Classes.active="{Binding IsSelected}"
+                      Content="{Binding Name}"
+                      Command="{Binding SelectCommand}"
+                      CommandParameter="{Binding Name}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- Icon Grid -->
+      <ScrollViewer Grid.Row="3">
+        <Panel>
+          <TextBlock Text="Nenhum ícone encontrado para o filtro atual."
+                     IsVisible="{Binding HasNoItems}"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     Margin="20,40"
+                     Foreground="{DynamicResource TextMutedBrush}" />
+
+          <ItemsControl ItemsSource="{Binding Items}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:IconPickerItemViewModel">
+                <Button Classes="glyph-tile"
+                        Margin="0,0,8,8"
+                        ToolTip.Tip="{Binding Label}"
+                        Command="{Binding SelectCommand}"
+                        CommandParameter="{Binding}">
+                  <controls:IconGlyphControl IconKey="{Binding Key}"
+                                             IconType="{Binding IconType}"
+                                             GlyphSize="22"
+                                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Panel>
+      </ScrollViewer>
+
+      <TextBlock Grid.Row="4"
+                 Text="Todos os ícones Bootstrap SVG e emojis estão disponíveis 100% offline."
+                 FontSize="11"
+                 Foreground="{DynamicResource TextMutedBrush}" />
+    </Grid>
+  </Border>
+</Window>

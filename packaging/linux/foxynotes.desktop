@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxyNotes
+Comment=Organizador pessoal multiplataforma de notas, cadernos, tags e anexos
+Exec=AppRun %F
+Icon=foxynotes
+Categories=Office;Utility;
+Terminal=false
+StartupWMClass=FoxyNotes
+Keywords=notes;notebook;markdown;evernote;notion;

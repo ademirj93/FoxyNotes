@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+set -eu
+
+HERE="$(dirname "$(readlink -f "$0")")"
+export PATH="${HERE}/usr/bin:${PATH}"
+export LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH:-}"
+
+# Mantém os dados do usuário exclusivamente fora do AppImage em XDG_DATA_HOME/FoxyNotes
+export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+
+exec "${HERE}/usr/bin/FoxyNotes.Desktop" "$@"

@@ -1,0 +1,6 @@
+namespace FoxyNotes.Application.Abstractions;
+
+public interface IDateTimeProvider
+{
+    DateTimeOffset UtcNow { get; }
+}

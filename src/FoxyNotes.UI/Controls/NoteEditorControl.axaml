@@ -1,0 +1,401 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FoxyNotes.UI.ViewModels"
+             xmlns:controls="using:FoxyNotes.UI.Controls"
+             xmlns:docs="using:FoxyNotes.Domain.Documents"
+             xmlns:conv="using:FoxyNotes.UI.Converters"
+             x:Class="FoxyNotes.UI.Controls.NoteEditorControl"
+             x:DataType="vm:NoteEditorViewModel"
+             DragDrop.AllowDrop="True">
+
+  <UserControl.Styles>
+    <Style Selector="Button.tool-btn">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="7,5" />
+      <Setter Property="MinWidth" Value="30" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.tool-btn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+    </Style>
+
+    <Style Selector="TextBox.block-title">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontSize" Value="30" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBox.block-title:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <Style Selector="TextBox.block-input">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0,2" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="TextBox.block-input:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*">
+    <!-- Barra de Formatação Rica + Mídia/Anexos -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource ListPaneBackgroundBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="16,6">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <!-- Tipos de Bloco -->
+          <Button Classes="tool-btn" ToolTip.Tip="Parágrafo" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Paragraph}">
+            <controls:IconGlyphControl IconKey="type" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Título 1 (# )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Heading1}">
+            <controls:IconGlyphControl IconKey="type-h1" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Título 2 (## )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Heading2}">
+            <controls:IconGlyphControl IconKey="type-h2" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Título 3 (### )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Heading3}">
+            <controls:IconGlyphControl IconKey="type-h3" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+
+          <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
+
+          <!-- Listas e Estrutura -->
+          <Button Classes="tool-btn" ToolTip.Tip="Lista com marcadores (- )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.BulletedList}">
+            <controls:IconGlyphControl IconKey="list-ul" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Lista numerada (1. )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.NumberedList}">
+            <controls:IconGlyphControl IconKey="list-ol" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Checklist interativo ([] )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Checklist}">
+            <controls:IconGlyphControl IconKey="check2-square" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Citação (> )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Quote}">
+            <controls:IconGlyphControl IconKey="quote" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Bloco de código (```)" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Code}">
+            <controls:IconGlyphControl IconKey="code-slash" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Separador (---)" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Divider}">
+            <controls:IconGlyphControl IconKey="hr" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+
+          <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
+
+          <!-- Formatação Inline -->
+          <Button Classes="tool-btn" ToolTip.Tip="Negrito (**texto**)" Command="{Binding ToggleBoldCommand}">
+            <controls:IconGlyphControl IconKey="type-bold" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Itálico (*texto*)" Command="{Binding ToggleItalicCommand}">
+            <controls:IconGlyphControl IconKey="type-italic" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Sublinhado (&lt;u&gt;texto&lt;/u&gt;)" Command="{Binding ToggleUnderlineCommand}">
+            <controls:IconGlyphControl IconKey="type-underline" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Tachado (~~texto~~)" Command="{Binding ToggleStrikethroughCommand}">
+            <controls:IconGlyphControl IconKey="type-strikethrough" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Código inline (`código`)" Command="{Binding ToggleInlineCodeCommand}">
+            <controls:IconGlyphControl IconKey="braces" IconType="BootstrapIcon" GlyphSize="14" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Inserir link" Command="{Binding InsertLinkCommand}">
+            <controls:IconGlyphControl IconKey="link-45deg" IconType="BootstrapIcon" GlyphSize="16" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Inserir emoji no texto" Command="{Binding InsertEmojiCommand}">
+            <controls:IconGlyphControl IconKey="emoji-smile" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+
+          <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
+
+          <!-- Imagens e Anexos -->
+          <Button Classes="tool-btn" ToolTip.Tip="Inserir imagem (PNG, JPG, WEBP até 5 MB)" Command="{Binding InsertImageCommand}">
+            <controls:IconGlyphControl IconKey="image" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Anexar arquivo (PDF, TXT, DOCX, XLSX, ZIP ou imagem até 5 MB)" Command="{Binding AttachFileCommand}">
+            <controls:IconGlyphControl IconKey="file-earmark-plus" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+
+          <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
+
+          <!-- Organização de Blocos -->
+          <Button Classes="tool-btn" ToolTip.Tip="Adicionar bloco abaixo" Command="{Binding AddBlockBelowCommand}">
+            <controls:IconGlyphControl IconKey="plus-lg" IconType="BootstrapIcon" GlyphSize="14" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Mover bloco para cima" Command="{Binding MoveActiveBlockUpCommand}">
+            <controls:IconGlyphControl IconKey="arrow-up" IconType="BootstrapIcon" GlyphSize="14" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Mover bloco para baixo" Command="{Binding MoveActiveBlockDownCommand}">
+            <controls:IconGlyphControl IconKey="arrow-down" IconType="BootstrapIcon" GlyphSize="14" />
+          </Button>
+          <Button Classes="tool-btn" ToolTip.Tip="Remover bloco atual" Command="{Binding RemoveActiveBlockCommand}">
+            <controls:IconGlyphControl IconKey="trash" IconType="BootstrapIcon" GlyphSize="14" Foreground="{DynamicResource DangerBrush}" />
+          </Button>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <!-- Alerta de Validação de Arquivo/Anexo -->
+    <Border Grid.Row="1"
+            IsVisible="{Binding HasAttachmentError}"
+            Background="{DynamicResource DangerSoftBrush}"
+            Padding="18,8">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding AttachmentErrorMessage}"
+                   Foreground="{DynamicResource DangerBrush}"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   VerticalAlignment="Center"
+                   TextWrapping="Wrap" />
+        <Button Grid.Column="1"
+                Content="Fechar"
+                Command="{Binding DismissAttachmentErrorCommand}"
+                Padding="10,4"
+                FontSize="11" />
+      </Grid>
+    </Border>
+
+    <!-- Área de Escrita em Blocos -->
+    <ScrollViewer Grid.Row="2"
+                  Padding="42,26"
+                  PointerPressed="OnCanvasPointerPressed">
+      <StackPanel MaxWidth="820" Spacing="14">
+        <!-- Cabeçalho da Nota: Seletor de Ícone + Título -->
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <Button Grid.Column="0"
+                  Command="{Binding ChangeNoteIconCommand}"
+                  ToolTip.Tip="Alterar ícone da nota (Bootstrap Icons ou Emoji)"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="10"
+                  Width="46"
+                  Height="46"
+                  Padding="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center">
+            <controls:IconGlyphControl IconKey="{Binding IconKey}"
+                                       IconType="{Binding IconType}"
+                                       GlyphSize="26" />
+          </Button>
+
+          <TextBox Grid.Column="1"
+                   Classes="block-title"
+                   Text="{Binding Title}"
+                   PlaceholderText="Título da nota"
+                   VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,2" />
+
+        <!-- Lista de Blocos -->
+        <ItemsControl x:Name="BlocksItemsControl" ItemsSource="{Binding Blocks}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:NoteBlockViewModel">
+              <Border Margin="0,2"
+                      PointerPressed="OnBlockContainerPointerPressed">
+                <Panel>
+                  <!-- Separador Horizontal -->
+                  <Border IsVisible="{Binding IsDivider}"
+                          Height="2"
+                          Margin="0,12"
+                          CornerRadius="1"
+                          Background="{DynamicResource BorderSubtleBrush}" />
+
+                  <!-- Bloco de Imagem -->
+                  <Border IsVisible="{Binding IsImage}"
+                          Background="{DynamicResource CardBackgroundBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="10"
+                          Padding="12"
+                          Margin="0,6">
+                    <StackPanel Spacing="10">
+                      <Border CornerRadius="8" ClipToBounds="True" Background="{DynamicResource SurfaceSubtleBrush}" IsVisible="{Binding HasImagePreview}">
+                        <Image Source="{Binding ImagePreview}"
+                               MaxHeight="380"
+                               Stretch="Uniform"
+                               HorizontalAlignment="Center" />
+                      </Border>
+
+                      <TextBlock IsVisible="{Binding !HasImagePreview}"
+                                 Text="{Binding AttachmentFileName, StringFormat='Imagem indisponível localmente: {0}'}"
+                                 FontSize="12"
+                                 Foreground="{DynamicResource TextMutedBrush}" />
+
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding Caption}"
+                                 PlaceholderText="Legenda opcional da imagem..."
+                                 FontSize="12"
+                                 Background="Transparent"
+                                 BorderThickness="0" />
+                        <Button Grid.Column="1"
+                                Content="Abrir"
+                                Command="{Binding OpenAttachmentCommand}"
+                                CommandParameter="{Binding}"
+                                Padding="10,5"
+                                FontSize="11" />
+                        <Button Grid.Column="2"
+                                Content="Remover"
+                                Command="{Binding RemoveAttachmentBlockCommand}"
+                                CommandParameter="{Binding}"
+                                Foreground="{DynamicResource DangerBrush}"
+                                Padding="10,5"
+                                FontSize="11" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Bloco de Arquivo Anexo -->
+                  <Border IsVisible="{Binding IsAttachment}"
+                          Background="{DynamicResource CardBackgroundBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="10"
+                          Padding="14,10"
+                          Margin="0,6">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                      <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}">
+                        <controls:IconGlyphControl IconKey="file-earmark-text" IconType="BootstrapIcon" GlyphSize="18" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                      </Border>
+
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding AttachmentFileName}"
+                                   FontWeight="SemiBold"
+                                   FontSize="13"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding AttachmentSizeBytes, Converter={x:Static conv:ByteSizeFormatConverter.Instance}}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextMutedBrush}" />
+                      </StackPanel>
+
+                      <Button Grid.Column="2"
+                              Content="Abrir arquivo"
+                              Command="{Binding OpenAttachmentCommand}"
+                              CommandParameter="{Binding}"
+                              Padding="12,6"
+                              FontSize="12" />
+
+                      <Button Grid.Column="3"
+                              Content="Remover"
+                              Command="{Binding RemoveAttachmentBlockCommand}"
+                              CommandParameter="{Binding}"
+                              Foreground="{DynamicResource DangerBrush}"
+                              Padding="10,6"
+                              FontSize="12" />
+                    </Grid>
+                  </Border>
+
+                  <!-- Bloco de Código -->
+                  <Border IsVisible="{Binding IsCode}"
+                          Background="{DynamicResource SurfaceSubtleBrush}"
+                          BorderBrush="{DynamicResource BorderSubtleBrush}"
+                          BorderThickness="1"
+                          CornerRadius="8"
+                          Padding="14,10"
+                          Margin="0,4">
+                    <StackPanel Spacing="6">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBox Grid.Column="1"
+                                 Text="{Binding Language}"
+                                 PlaceholderText="linguagem (ex: csharp)"
+                                 FontSize="11"
+                                 Width="140"
+                                 Padding="6,2"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 HorizontalContentAlignment="Right"
+                                 Foreground="{DynamicResource TextMutedBrush}" />
+                      </Grid>
+                      <TextBox Classes="block-input"
+                               Text="{Binding RawMarkupText}"
+                               PlaceholderText="{Binding BlockPlaceholder}"
+                               FontSize="{Binding BlockFontSize}"
+                               FontFamily="{Binding BlockFontFamily}"
+                               AcceptsReturn="True"
+                               GotFocus="OnBlockTextBoxGotFocus"
+                               KeyDown="OnBlockTextBoxKeyDown" />
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Blocos de Texto / Título / Lista / Checklist / Citação -->
+                  <Grid IsVisible="{Binding IsStandardTextBlock}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Panel Grid.Column="0" VerticalAlignment="Top" Margin="0,2,0,0">
+                      <Border IsVisible="{Binding IsQuote}"
+                              Width="4"
+                              MinHeight="24"
+                              CornerRadius="2"
+                              Background="{DynamicResource AccentPrimaryBrush}"
+                              Margin="4,0,4,0" />
+                      <TextBlock IsVisible="{Binding IsBulleted}"
+                                 Text="•"
+                                 FontSize="18"
+                                 FontWeight="Bold"
+                                 Margin="6,0,2,0"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <TextBlock IsVisible="{Binding IsNumbered}"
+                                 Text="{Binding ListNumberLabel}"
+                                 FontSize="14"
+                                 FontWeight="SemiBold"
+                                 Margin="4,3,2,0"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" />
+                      <CheckBox IsVisible="{Binding IsChecklist}"
+                                IsChecked="{Binding IsChecked}"
+                                Focusable="False"
+                                MinWidth="20"
+                                Padding="0"
+                                Margin="2,0,0,0" />
+                    </Panel>
+
+                    <Panel Grid.Column="1" VerticalAlignment="Center">
+                      <controls:RichBlockTextPresenter IsVisible="{Binding !IsEditing}"
+                                                       Runs="{Binding Runs}"
+                                                       IsStrikedOut="{Binding IsChecked}"
+                                                       EmptyPlaceholder="{Binding BlockPlaceholder}"
+                                                       FontSize="{Binding BlockFontSize}"
+                                                       FontWeight="{Binding BlockFontWeight}"
+                                                       FontFamily="{Binding BlockFontFamily}"
+                                                       Margin="0,2"
+                                                       Cursor="IBeam" />
+
+                      <TextBox Classes="block-input"
+                               IsVisible="{Binding IsEditing}"
+                               Text="{Binding RawMarkupText}"
+                               PlaceholderText="{Binding BlockPlaceholder}"
+                               FontSize="{Binding BlockFontSize}"
+                               FontWeight="{Binding BlockFontWeight}"
+                               FontFamily="{Binding BlockFontFamily}"
+                               AcceptsReturn="False"
+                               GotFocus="OnBlockTextBoxGotFocus"
+                               LostFocus="OnBlockTextBoxLostFocus"
+                               KeyDown="OnBlockTextBoxKeyDown" />
+                    </Panel>
+                  </Grid>
+                </Panel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Border Height="140" Background="Transparent" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

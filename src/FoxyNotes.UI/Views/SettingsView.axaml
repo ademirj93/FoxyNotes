@@ -1,0 +1,529 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FoxyNotes.UI.ViewModels"
+             xmlns:models="using:FoxyNotes.Application.Models"
+             xmlns:conv="using:FoxyNotes.UI.Converters"
+             xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
+             x:Class="FoxyNotes.UI.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel"
+             Background="{DynamicResource AppBackgroundBrush}">
+
+  <UserControl.Styles>
+    <Style Selector="Button.option-btn">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,8" />
+    </Style>
+    <Style Selector="Button.option-btn.selected">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer Padding="32">
+    <StackPanel MaxWidth="740" Spacing="24">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Configurações"
+                   FontSize="26"
+                   FontWeight="Bold"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+        <TextBlock Text="Personalize a aparência, conecte contas em nuvem via OAuth 2.0 (PKCE) e gerencie backups locais."
+                   FontSize="13"
+                   Foreground="{DynamicResource TextSecondaryBrush}" />
+      </StackPanel>
+
+      <!-- Aparência -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="20">
+        <StackPanel Spacing="16">
+          <TextBlock Text="Aparência" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+          <StackPanel Spacing="8">
+            <TextBlock Text="Tema da interface" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="option-btn"
+                      Classes.selected="{Binding IsSystemTheme}"
+                      Content="Automático (Sistema)"
+                      Command="{Binding SetThemeCommand}"
+                      CommandParameter="{x:Static models:AppThemeMode.System}"
+                      Margin="0,0,8,8" />
+              <Button Classes="option-btn"
+                      Classes.selected="{Binding IsLightTheme}"
+                      Content="Claro"
+                      Command="{Binding SetThemeCommand}"
+                      CommandParameter="{x:Static models:AppThemeMode.Light}"
+                      Margin="0,0,8,8" />
+              <Button Classes="option-btn"
+                      Classes.selected="{Binding IsDarkTheme}"
+                      Content="Escuro"
+                      Command="{Binding SetThemeCommand}"
+                      CommandParameter="{x:Static models:AppThemeMode.Dark}"
+                      Margin="0,0,8,8" />
+            </WrapPanel>
+          </StackPanel>
+
+          <StackPanel Spacing="8">
+            <TextBlock Text="Visualização padrão das notas" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="option-btn"
+                      Classes.selected="{Binding IsCompactDefaultView}"
+                      Content="Lista compacta"
+                      Command="{Binding SetDefaultViewModeCommand}"
+                      CommandParameter="{x:Static models:NotesViewMode.CompactList}"
+                      Margin="0,0,8,8" />
+              <Button Classes="option-btn"
+                      Classes.selected="{Binding IsDetailedDefaultView}"
+                      Content="Lista detalhada"
+                      Command="{Binding SetDefaultViewModeCommand}"
+                      CommandParameter="{x:Static models:NotesViewMode.DetailedList}"
+                      Margin="0,0,8,8" />
+              <Button Classes="option-btn"
+                      Classes.selected="{Binding IsCardGridDefaultView}"
+                      Content="Grade de cartões"
+                      Command="{Binding SetDefaultViewModeCommand}"
+                      CommandParameter="{x:Static models:NotesViewMode.CardGrid}"
+                      Margin="0,0,8,8" />
+            </WrapPanel>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Contas e Armazenamento em Nuvem -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="20">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <TextBlock Text="Contas de Armazenamento em Nuvem (OAuth 2.0 PKCE)"
+                         FontSize="16"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="Os tokens são protegidos via DPAPI (Windows) / SecretService ou AES-256-GCM (Linux), sem armazenar senhas."
+                         FontSize="12"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1"
+                    Content="Client IDs OAuth"
+                    Command="{Binding ToggleOAuthConfigCommand}"
+                    Padding="10,6"
+                    FontSize="12"
+                    VerticalAlignment="Top" />
+          </Grid>
+
+          <!-- Painel de Client IDs OAuth (não armazena segredos no código) -->
+          <Border IsVisible="{Binding IsOAuthConfigExpanded}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="8"
+                  Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock Text="Configuração de identificadores públicos OAuth 2.0 (também suportado via variáveis FOXYNOTES_*):"
+                         FontSize="11"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         TextWrapping="Wrap" />
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="Google Client ID" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Text="{Binding GoogleClientId}" PlaceholderText="xxxxx.apps.googleusercontent.com" FontSize="12" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="Google Client Secret (se exigido)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Text="{Binding GoogleClientSecret}" PasswordChar="•" PlaceholderText="Opcional para PKCE Desktop" FontSize="12" />
+                </StackPanel>
+              </Grid>
+
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Text="Dropbox App Key" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Text="{Binding DropboxAppKey}" PlaceholderText="App Key do console Dropbox" FontSize="12" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="Microsoft OneDrive Client ID" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Text="{Binding OneDriveClientId}" PlaceholderText="Application (client) ID GUID" FontSize="12" />
+                </StackPanel>
+              </Grid>
+
+              <Button Content="Salvar Client IDs"
+                      Command="{Binding SaveOAuthConfigCommand}"
+                      HorizontalAlignment="Right"
+                      Background="{DynamicResource AccentPrimaryBrush}"
+                      Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                      Padding="12,6"
+                      FontSize="12" />
+            </StackPanel>
+          </Border>
+
+          <!-- Cartões dos 3 Provedores -->
+          <ItemsControl ItemsSource="{Binding CloudProviders}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CloudProviderCardViewModel">
+                <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                        CornerRadius="10"
+                        Padding="14,12"
+                        Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Width="8"
+                                Height="8"
+                                CornerRadius="4"
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding IsConnected}"
+                                Background="{DynamicResource SuccessBrush}" />
+                        <Border Width="8"
+                                Height="8"
+                                CornerRadius="4"
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding !IsConnected}"
+                                Background="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding AccountLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+
+                    <Panel Grid.Column="1" VerticalAlignment="Center">
+                      <Button Content="Conectar"
+                              IsVisible="{Binding !IsConnected}"
+                              Command="{Binding ConnectCommand}"
+                              CommandParameter="{Binding Provider}"
+                              Background="{DynamicResource AccentPrimaryBrush}"
+                              Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                              Padding="14,7"
+                              FontSize="12" />
+                      <Button Content="Desconectar"
+                              IsVisible="{Binding IsConnected}"
+                              Command="{Binding DisconnectCommand}"
+                              CommandParameter="{Binding Provider}"
+                              Foreground="{DynamicResource DangerBrush}"
+                              Padding="14,7"
+                              FontSize="12" />
+                    </Panel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Border IsVisible="{Binding HasCloudStatus}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="8"
+                  Padding="12">
+            <StackPanel>
+              <TextBlock Text="{Binding CloudStatusMessage}"
+                         IsVisible="{Binding !IsCloudError}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource SuccessBrush}" />
+              <TextBlock Text="{Binding CloudStatusMessage}"
+                         IsVisible="{Binding IsCloudError}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource DangerBrush}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Sincronização Bidirecional e Conflitos -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="20">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <TextBlock Text="Sincronização" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="{Binding SyncStateSummary}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+
+            <Button Grid.Column="1"
+                    Content="Atualizar histórico"
+                    Command="{Binding RefreshSyncStateCommand}"
+                    Padding="10,5"
+                    FontSize="12"
+                    VerticalAlignment="Top" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <TextBlock Text="Última sincronização" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Text="{Binding LastSyncDisplay}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </StackPanel>
+
+            <CheckBox Grid.Column="1"
+                      IsChecked="{Binding IsAutoSyncEnabled}"
+                      Content="Sincronização automática"
+                      VerticalAlignment="Center" />
+          </Grid>
+
+          <WrapPanel Orientation="Horizontal">
+            <Button Content="Sincronizar agora"
+                    Command="{Binding SynchronizeNowCommand}"
+                    IsEnabled="{Binding CanSynchronizeNow}"
+                    Background="{DynamicResource AccentPrimaryBrush}"
+                    Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                    FontWeight="SemiBold"
+                    Padding="14,8"
+                    CornerRadius="8"
+                    Margin="0,0,8,8" />
+            <Button IsVisible="{Binding HasPendingConflicts}"
+                    Content="{Binding PendingConflictsCount, StringFormat='Resolver conflitos ({0})'}"
+                    Command="{Binding OpenConflictResolutionCommand}"
+                    Background="{DynamicResource DangerBrush}"
+                    Foreground="White"
+                    FontWeight="SemiBold"
+                    Padding="14,8"
+                    CornerRadius="8"
+                    Margin="0,0,8,8" />
+          </WrapPanel>
+
+          <Border IsVisible="{Binding HasSyncOperationMessage}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="8"
+                  Padding="12">
+            <StackPanel>
+              <TextBlock Text="{Binding SyncOperationMessage}"
+                         IsVisible="{Binding !IsSyncOperationError}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource SuccessBrush}" />
+              <TextBlock Text="{Binding SyncOperationMessage}"
+                         IsVisible="{Binding IsSyncOperationError}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource DangerBrush}" />
+            </StackPanel>
+          </Border>
+
+          <StackPanel IsVisible="{Binding HasSyncHistory}" Spacing="6">
+            <TextBlock Text="Histórico recente de operações" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+            <ItemsControl ItemsSource="{Binding SyncHistory}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SyncOperationHistoryItemViewModel">
+                  <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                          CornerRadius="8"
+                          Padding="10,8"
+                          Margin="0,0,0,6">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding TimestampText}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding ResultLabel}"
+                                 FontSize="11"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource TextSecondaryBrush}"
+                                 VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Armazenamento -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="20">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="Armazenamento Local" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <Button Grid.Column="1" Content="Atualizar" Command="{Binding RefreshStorageInfoCommand}" Padding="10,5" FontSize="12" />
+          </Grid>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Modo atual" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+            <TextBlock Text="{Binding StorageModeDescription}" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Diretório de dados do usuário" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+            <SelectableTextBlock Text="{Binding DataRootDirectory}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Arquivo SQLite" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+            <SelectableTextBlock Text="{Binding DatabaseFilePath}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Espaço utilizado localmente" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+            <TextBlock Text="{Binding TotalUsedBytes, Converter={x:Static conv:ByteSizeFormatConverter.Instance}}"
+                       FontSize="14"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource AccentPrimaryBrush}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Backup, Exportação e Importação -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="20">
+        <StackPanel Spacing="14">
+          <TextBlock Text="Backup e Portabilidade de Dados" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock Text="Exporte todas as notas, cadernos, tags e anexos para um arquivo .zip portátil ou restaure dados preservando os registros atuais."
+                     FontSize="12"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+
+          <WrapPanel Orientation="Horizontal">
+            <Button Content="Criar backup local"
+                    Command="{Binding CreateBackupNowCommand}"
+                    IsEnabled="{Binding !IsPortabilityBusy}"
+                    Padding="14,8"
+                    CornerRadius="8"
+                    Margin="0,0,8,8" />
+            <Button Content="Exportar dados (.zip)"
+                    Command="{Binding ExportDataCommand}"
+                    IsEnabled="{Binding !IsPortabilityBusy}"
+                    Background="{DynamicResource AccentPrimaryBrush}"
+                    Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                    FontWeight="SemiBold"
+                    Padding="14,8"
+                    CornerRadius="8"
+                    Margin="0,0,8,8" />
+            <Button Content="Importar dados (.zip)"
+                    Command="{Binding ImportDataCommand}"
+                    IsEnabled="{Binding !IsPortabilityBusy}"
+                    Padding="14,8"
+                    CornerRadius="8"
+                    Margin="0,0,8,8" />
+          </WrapPanel>
+
+          <Border IsVisible="{Binding HasPortabilityStatus}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="8"
+                  Padding="12">
+            <StackPanel>
+              <TextBlock Text="{Binding PortabilityStatusMessage}"
+                         IsVisible="{Binding !IsPortabilityError}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource SuccessBrush}" />
+              <TextBlock Text="{Binding PortabilityStatusMessage}"
+                         IsVisible="{Binding IsPortabilityError}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource DangerBrush}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Sobre o Aplicativo e Atualizações -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="20">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+            <svg:Svg Grid.Column="0"
+                     Path="avares://FoxyNotes.UI/Assets/foxynotes-logo.svg"
+                     Width="56"
+                     Height="56"
+                     Stretch="Uniform"
+                     VerticalAlignment="Center" />
+
+            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+              <TextBlock Text="Sobre o FoxyNotes" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="{Binding AppVersion, StringFormat='Versão instalada: {0}'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="{Binding RuntimeInfo}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+
+            <Button Grid.Column="2"
+                    Content="Configurar servidor"
+                    Command="{Binding ToggleUpdateConfigCommand}"
+                    Padding="10,5"
+                    FontSize="12"
+                    VerticalAlignment="Top" />
+          </Grid>
+
+          <Border IsVisible="{Binding IsUpdateConfigExpanded}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="8"
+                  Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="URL HTTPS do manifesto de atualizações (opcionalmente via variável FOXYNOTES_UPDATE_URL):"
+                         FontSize="11"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0"
+                         Text="{Binding UpdateManifestUrl}"
+                         PlaceholderText="https://updates.seu-dominio.com/manifest.json"
+                         FontSize="12" />
+                <Button Grid.Column="1"
+                        Content="Salvar URL"
+                        Command="{Binding SaveUpdateUrlCommand}"
+                        Padding="12,6"
+                        FontSize="12" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <CheckBox IsChecked="{Binding IsAutoCheckUpdatesEnabled}"
+                    Content="Verificar atualizações automaticamente ao iniciar"
+                    FontSize="12" />
+
+          <WrapPanel Orientation="Horizontal">
+            <Button Content="Verificar atualizações"
+                    Command="{Binding CheckForUpdatesCommand}"
+                    IsEnabled="{Binding !IsUpdateBusy}"
+                    Padding="14,8"
+                    CornerRadius="8"
+                    Margin="0,0,8,8" />
+
+            <Button IsVisible="{Binding HasAvailableUpdate}"
+                    Content="{Binding AvailableUpdateButtonText}"
+                    Command="{Binding OpenAvailableUpdateCommand}"
+                    Background="{DynamicResource AccentPrimaryBrush}"
+                    Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                    FontWeight="SemiBold"
+                    Padding="14,8"
+                    CornerRadius="8"
+                    Margin="0,0,8,8" />
+          </WrapPanel>
+
+          <Border IsVisible="{Binding HasUpdateStatus}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="8"
+                  Padding="12">
+            <StackPanel>
+              <TextBlock Text="{Binding UpdateStatusMessage}"
+                         IsVisible="{Binding !IsUpdateError}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource SuccessBrush}" />
+              <TextBlock Text="{Binding UpdateStatusMessage}"
+                         IsVisible="{Binding IsUpdateError}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource DangerBrush}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

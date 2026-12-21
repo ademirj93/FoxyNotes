@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FoxyNotes.UI.ViewModels"
+        x:Class="FoxyNotes.UI.Views.LinkDialogWindow"
+        x:DataType="vm:LinkDialogViewModel"
+        Title="Inserir link"
+        Width="420"
+        Height="260"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Border Padding="22">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+      <TextBlock Grid.Row="0"
+                 Text="Inserir link na nota"
+                 FontSize="18"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource TextPrimaryBrush}" />
+
+      <StackPanel Grid.Row="1" Spacing="10">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Texto de exibição" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBox Text="{Binding Text}" PlaceholderText="Ex.: Documentação .NET" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+          <TextBlock Text="URL de destino" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBox Text="{Binding Url}" PlaceholderText="https://exemplo.com" />
+        </StackPanel>
+
+        <TextBlock Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   FontSize="12"
+                   Foreground="{DynamicResource DangerBrush}"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button Content="Cancelar" Command="{Binding CancelCommand}" Padding="12,7" />
+        <Button Content="Inserir link"
+                Command="{Binding ConfirmCommand}"
+                Background="{DynamicResource AccentPrimaryBrush}"
+                Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                FontWeight="SemiBold"
+                Padding="14,7" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

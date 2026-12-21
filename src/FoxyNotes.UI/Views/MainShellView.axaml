@@ -1,0 +1,983 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FoxyNotes.UI.ViewModels"
+             xmlns:views="using:FoxyNotes.UI.Views"
+             xmlns:controls="using:FoxyNotes.UI.Controls"
+             xmlns:models="using:FoxyNotes.Application.Models"
+             xmlns:conv="using:FoxyNotes.UI.Converters"
+             xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
+             x:Class="FoxyNotes.UI.Views.MainShellView"
+             x:DataType="vm:MainShellViewModel"
+             Background="{DynamicResource AppBackgroundBrush}">
+
+  <UserControl.Styles>
+    <Style Selector="Button.nav-item">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.nav-item:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+    </Style>
+    <Style Selector="Button.nav-item.active">
+      <Setter Property="Background" Value="{DynamicResource ItemSelectedBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.view-toggle">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Button.view-toggle.active">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.filter-chip">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="9,3" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Button.filter-chip.active">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style Selector="Button.note-item">
+      <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.note-item:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+    </Style>
+    <Style Selector="Button.note-item.active">
+      <Setter Property="Background" Value="{DynamicResource ItemSelectedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="Auto,*">
+    <!-- ==================== SIDEBAR EXPANDIDA ==================== -->
+    <Border Grid.Column="0"
+            Width="272"
+            IsVisible="{Binding !IsSidebarCollapsed}"
+            Background="{DynamicResource SidebarBackgroundBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="14,14,10,10">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <svg:Svg Path="avares://FoxyNotes.UI/Assets/foxynotes-logo.svg"
+                     Width="28"
+                     Height="28"
+                     Stretch="Uniform"
+                     VerticalAlignment="Center" />
+            <TextBlock Text="FoxyNotes"
+                       FontSize="16"
+                       FontWeight="Bold"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+          </StackPanel>
+          <Button Grid.Column="1"
+                  ToolTip.Tip="Recolher barra lateral"
+                  Command="{Binding ToggleSidebarCommand}"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="8,5">
+            <controls:IconGlyphControl IconKey="chevron-left" IconType="BootstrapIcon" GlyphSize="14" />
+          </Button>
+        </Grid>
+
+        <StackPanel Grid.Row="1" Spacing="6" Margin="12,4,12,12">
+          <Button Command="{Binding CreateNewNoteCommand}"
+                  Background="{DynamicResource AccentPrimaryBrush}"
+                  Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                  CornerRadius="8"
+                  Padding="12,8"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center"
+                  FontWeight="SemiBold"
+                  Content="+ Nova nota" />
+          <Button Command="{Binding CreateNewNotebookCommand}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  Foreground="{DynamicResource TextPrimaryBrush}"
+                  CornerRadius="8"
+                  Padding="12,7"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center"
+                  FontSize="12"
+                  Content="+ Novo caderno" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2" Padding="8,0">
+          <StackPanel Spacing="14" Margin="0,0,0,12">
+            <StackPanel Spacing="2">
+              <Button Classes="nav-item"
+                      Classes.active="{Binding IsAllSectionActive}"
+                      Command="{Binding SelectSectionCommand}"
+                      CommandParameter="{x:Static models:NoteSectionFilter.All}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <controls:IconGlyphControl Grid.Column="0" IconKey="journal-text" IconType="BootstrapIcon" GlyphSize="15" Margin="0,0,9,0" />
+                  <TextBlock Grid.Column="1" Text="Todas as notas" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding AllNotesCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+
+              <Button Classes="nav-item"
+                      Classes.active="{Binding IsFavoritesSectionActive}"
+                      Command="{Binding SelectSectionCommand}"
+                      CommandParameter="{x:Static models:NoteSectionFilter.Favorites}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <controls:IconGlyphControl Grid.Column="0" IconKey="star-fill" IconType="BootstrapIcon" GlyphSize="15" Margin="0,0,9,0" Foreground="{DynamicResource FavoriteBrush}" />
+                  <TextBlock Grid.Column="1" Text="Favoritos" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding FavoritesCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+
+              <Button Classes="nav-item"
+                      Classes.active="{Binding IsRecentSectionActive}"
+                      Command="{Binding SelectSectionCommand}"
+                      CommandParameter="{x:Static models:NoteSectionFilter.Recent}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <controls:IconGlyphControl Grid.Column="0" IconKey="clock" IconType="BootstrapIcon" GlyphSize="15" Margin="0,0,9,0" />
+                  <TextBlock Grid.Column="1" Text="Recentes" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding RecentCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+
+              <Button Classes="nav-item"
+                      Classes.active="{Binding IsArchivedSectionActive}"
+                      Command="{Binding SelectSectionCommand}"
+                      CommandParameter="{x:Static models:NoteSectionFilter.Archived}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <controls:IconGlyphControl Grid.Column="0" IconKey="archive" IconType="BootstrapIcon" GlyphSize="15" Margin="0,0,9,0" />
+                  <TextBlock Grid.Column="1" Text="Arquivadas" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding ArchivedCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+            </StackPanel>
+
+            <!-- Cadernos -->
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto" Margin="10,0,6,2">
+                <TextBlock Grid.Column="0"
+                           Text="CADERNOS"
+                           FontSize="10"
+                           FontWeight="Bold"
+                           LetterSpacing="1"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextMutedBrush}" />
+                <CheckBox Grid.Column="1"
+                          IsChecked="{Binding ShowArchivedNotebooks}"
+                          Content="Arquivados"
+                          FontSize="10"
+                          MinHeight="0"
+                          Padding="4,0,0,0"
+                          Foreground="{DynamicResource TextMutedBrush}" />
+              </Grid>
+
+              <ItemsControl ItemsSource="{Binding Notebooks}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NotebookNavItemViewModel">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <Button Grid.Column="0"
+                              Classes="nav-item"
+                              Classes.active="{Binding IsSelected}"
+                              Command="{Binding SelectCommand}"
+                              CommandParameter="{Binding}">
+                        <Button.ContextFlyout>
+                          <MenuFlyout>
+                            <MenuItem Header="Editar caderno" Command="{Binding EditCommand}" CommandParameter="{Binding}" />
+                            <MenuItem Header="{Binding ArchiveActionText}" Command="{Binding ToggleArchiveCommand}" CommandParameter="{Binding}" IsEnabled="{Binding CanModifyLifecycle}" />
+                            <MenuItem Header="Excluir caderno..." Command="{Binding DeleteCommand}" CommandParameter="{Binding}" IsEnabled="{Binding CanModifyLifecycle}" />
+                          </MenuFlyout>
+                        </Button.ContextFlyout>
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                          <Border Grid.Column="0"
+                                  Width="8"
+                                  Height="8"
+                                  CornerRadius="4"
+                                  Margin="0,0,7,0"
+                                  VerticalAlignment="Center"
+                                  Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
+                          <controls:IconGlyphControl Grid.Column="1"
+                                                     IconKey="{Binding IconKey}"
+                                                     IconType="{Binding IconType}"
+                                                     GlyphSize="15"
+                                                     Margin="0,0,7,0"
+                                                     VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="3" Text="{Binding NoteCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                        </Grid>
+                      </Button>
+
+                      <Button Grid.Column="1"
+                              Content="⋯"
+                              ToolTip.Tip="Gerenciar caderno"
+                              Background="Transparent"
+                              BorderThickness="0"
+                              Padding="6,4"
+                              FontSize="12"
+                              Foreground="{DynamicResource TextMutedBrush}">
+                        <Button.Flyout>
+                          <MenuFlyout>
+                            <MenuItem Header="Editar caderno" Command="{Binding EditCommand}" CommandParameter="{Binding}" />
+                            <MenuItem Header="{Binding ArchiveActionText}" Command="{Binding ToggleArchiveCommand}" CommandParameter="{Binding}" IsEnabled="{Binding CanModifyLifecycle}" />
+                            <MenuItem Header="Excluir caderno..." Command="{Binding DeleteCommand}" CommandParameter="{Binding}" IsEnabled="{Binding CanModifyLifecycle}" />
+                          </MenuFlyout>
+                        </Button.Flyout>
+                      </Button>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- Tags -->
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto" Margin="10,0,6,0">
+                <TextBlock Grid.Column="0"
+                           Text="TAGS"
+                           FontSize="10"
+                           FontWeight="Bold"
+                           LetterSpacing="1"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextMutedBrush}" />
+                <Button Grid.Column="1"
+                        ToolTip.Tip="Criar nova tag"
+                        Command="{Binding CreateNewTagCommand}"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Padding="6,3">
+                  <controls:IconGlyphControl IconKey="plus-lg" IconType="BootstrapIcon" GlyphSize="12" />
+                </Button>
+              </Grid>
+
+              <TextBox Text="{Binding TagSearchQuery}"
+                       PlaceholderText="Pesquisar tags..."
+                       FontSize="11"
+                       Padding="8,4"
+                       Margin="6,0"
+                       CornerRadius="6" />
+
+              <!-- Confirmação de exclusão de tag -->
+              <Border IsVisible="{Binding HasPendingDeleteTag}"
+                      Background="{DynamicResource DangerSoftBrush}"
+                      CornerRadius="8"
+                      Padding="8"
+                      Margin="4,0">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding PendingDeleteTag.Name, StringFormat='Excluir tag &quot;#{0}&quot;?'}"
+                             FontSize="11"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource DangerBrush}" />
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="Cancelar" Command="{Binding CancelDeleteTagCommand}" FontSize="11" Padding="8,3" />
+                    <Button Content="Excluir" Command="{Binding ConfirmDeleteTagCommand}" Background="{DynamicResource DangerBrush}" Foreground="White" FontSize="11" Padding="8,3" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <TextBlock Text="Nenhuma tag encontrada"
+                         IsVisible="{Binding HasNoTags}"
+                         Margin="10,2"
+                         FontSize="12"
+                         Foreground="{DynamicResource TextMutedBrush}" />
+
+              <ItemsControl ItemsSource="{Binding Tags}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TagNavItemViewModel">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <Button Grid.Column="0"
+                              Classes="nav-item"
+                              Classes.active="{Binding IsSelected}"
+                              Command="{Binding SelectCommand}"
+                              CommandParameter="{Binding}">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                          <Border Grid.Column="0"
+                                  Width="8"
+                                  Height="8"
+                                  CornerRadius="4"
+                                  Margin="0,0,6,0"
+                                  VerticalAlignment="Center"
+                                  Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
+                          <controls:IconGlyphControl Grid.Column="1"
+                                                     IconKey="{Binding IconKey}"
+                                                     IconType="{Binding IconType}"
+                                                     GlyphSize="13"
+                                                     Margin="0,0,6,0"
+                                                     VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding Name, StringFormat='#{0}'}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="3" Text="{Binding NoteCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                      </Button>
+
+                      <Button Grid.Column="1"
+                              Content="⋯"
+                              ToolTip.Tip="Gerenciar tag"
+                              Background="Transparent"
+                              BorderThickness="0"
+                              Padding="6,4"
+                              FontSize="12"
+                              Foreground="{DynamicResource TextMutedBrush}">
+                        <Button.Flyout>
+                          <MenuFlyout>
+                            <MenuItem Header="Editar tag" Command="{Binding EditCommand}" CommandParameter="{Binding}" />
+                            <MenuItem Header="Excluir tag" Command="{Binding DeleteCommand}" CommandParameter="{Binding}" />
+                          </MenuFlyout>
+                        </Button.Flyout>
+                      </Button>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="3"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="10,10">
+          <StackPanel Spacing="6">
+            <Button IsVisible="{Binding HasAvailableUpdate}"
+                    Command="{Binding OpenAvailableUpdateFromSidebarCommand}"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="8,5"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center">
+              <TextBlock Text="{Binding AvailableUpdateLabel}"
+                         FontSize="11"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource AccentPrimaryBrush}" />
+            </Button>
+
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="6,2">
+              <Border Grid.Column="0"
+                      Width="8"
+                      Height="8"
+                      CornerRadius="4"
+                      IsVisible="{Binding !HasSyncConflicts}"
+                      Background="{DynamicResource SuccessBrush}"
+                      VerticalAlignment="Center" />
+              <Border Grid.Column="0"
+                      Width="8"
+                      Height="8"
+                      CornerRadius="4"
+                      IsVisible="{Binding HasSyncConflicts}"
+                      Background="{DynamicResource DangerBrush}"
+                      VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1"
+                         Text="{Binding SyncIndicatorText}"
+                         FontSize="11"
+                         TextTrimming="CharacterEllipsis"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         VerticalAlignment="Center" />
+              <Button Grid.Column="2"
+                      ToolTip.Tip="Sincronizar agora / Resolver conflitos"
+                      IsVisible="{Binding IsCloudSyncEnabled}"
+                      Command="{Binding TriggerManualSyncFromSidebarCommand}"
+                      Background="Transparent"
+                      BorderThickness="0"
+                      Padding="4">
+                <controls:IconGlyphControl IconKey="cloud" IconType="BootstrapIcon" GlyphSize="13" />
+              </Button>
+            </Grid>
+
+            <Button Classes="nav-item"
+                    Classes.active="{Binding IsSettingsOpen}"
+                    Command="{Binding OpenSettingsCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:IconGlyphControl IconKey="gear" IconType="BootstrapIcon" GlyphSize="15" />
+                <TextBlock Text="Configurações" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- ==================== SIDEBAR RECOLHIDA ==================== -->
+    <Border Grid.Column="0"
+            Width="60"
+            IsVisible="{Binding IsSidebarCollapsed}"
+            Background="{DynamicResource SidebarBackgroundBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,*,Auto" Margin="6,12">
+        <StackPanel Grid.Row="0" Spacing="8" HorizontalAlignment="Center">
+          <Button ToolTip.Tip="Expandir barra lateral"
+                  Command="{Binding ToggleSidebarCommand}"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="10,6">
+            <controls:IconGlyphControl IconKey="chevron-right" IconType="BootstrapIcon" GlyphSize="14" />
+          </Button>
+          <Button ToolTip.Tip="Nova nota"
+                  Command="{Binding CreateNewNoteCommand}"
+                  Background="{DynamicResource AccentPrimaryBrush}"
+                  Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                  CornerRadius="8"
+                  Width="36"
+                  Height="36"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center">
+            <controls:IconGlyphControl IconKey="plus-lg" IconType="BootstrapIcon" GlyphSize="16" Foreground="{DynamicResource AccentPrimaryForegroundBrush}" />
+          </Button>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Spacing="4" Margin="0,16" HorizontalAlignment="Center">
+          <Button Classes="nav-item" Classes.active="{Binding IsAllSectionActive}" ToolTip.Tip="Todas as notas" Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static models:NoteSectionFilter.All}" HorizontalContentAlignment="Center">
+            <controls:IconGlyphControl IconKey="journal-text" IconType="BootstrapIcon" GlyphSize="16" />
+          </Button>
+          <Button Classes="nav-item" Classes.active="{Binding IsFavoritesSectionActive}" ToolTip.Tip="Favoritos" Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static models:NoteSectionFilter.Favorites}" HorizontalContentAlignment="Center">
+            <controls:IconGlyphControl IconKey="star-fill" IconType="BootstrapIcon" GlyphSize="16" Foreground="{DynamicResource FavoriteBrush}" />
+          </Button>
+          <Button Classes="nav-item" Classes.active="{Binding IsRecentSectionActive}" ToolTip.Tip="Recentes" Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static models:NoteSectionFilter.Recent}" HorizontalContentAlignment="Center">
+            <controls:IconGlyphControl IconKey="clock" IconType="BootstrapIcon" GlyphSize="16" />
+          </Button>
+          <Button Classes="nav-item" Classes.active="{Binding IsArchivedSectionActive}" ToolTip.Tip="Arquivadas" Command="{Binding SelectSectionCommand}" CommandParameter="{x:Static models:NoteSectionFilter.Archived}" HorizontalContentAlignment="Center">
+            <controls:IconGlyphControl IconKey="archive" IconType="BootstrapIcon" GlyphSize="16" />
+          </Button>
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Spacing="8" HorizontalAlignment="Center">
+          <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource SuccessBrush}" ToolTip.Tip="{Binding SyncIndicatorText}" />
+          <Button Classes="nav-item" Classes.active="{Binding IsSettingsOpen}" ToolTip.Tip="Configurações" Command="{Binding OpenSettingsCommand}" HorizontalContentAlignment="Center">
+            <controls:IconGlyphControl IconKey="gear" IconType="BootstrapIcon" GlyphSize="16" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ==================== ÁREA PRINCIPAL: NOTAS ==================== -->
+    <Grid Grid.Column="1"
+          IsVisible="{Binding !IsSettingsOpen}"
+          ColumnDefinitions="355,Auto,*">
+      <!-- Lista de Notas -->
+      <Border Grid.Column="0"
+              MinWidth="280"
+              Background="{DynamicResource ListPaneBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,14,16,8">
+            <TextBlock Grid.Column="0"
+                       Text="{Binding ActiveSectionTitle}"
+                       FontSize="17"
+                       FontWeight="Bold"
+                       TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding Notes.Count, StringFormat='{}{0} nota(s)'}"
+                       FontSize="11"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource TextMutedBrush}" />
+          </Grid>
+
+          <!-- Pesquisa + Botão de Filtros -->
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="14,0,14,8" ColumnSpacing="4">
+            <TextBox Grid.Column="0"
+                     Text="{Binding SearchQuery}"
+                     PlaceholderText="Pesquisar títulos, conteúdo, tags..."
+                     CornerRadius="8"
+                     Padding="10,7"
+                     FontSize="12" />
+            <Button Grid.Column="1"
+                    IsVisible="{Binding SearchQuery, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    Command="{Binding ClearSearchCommand}"
+                    Padding="7,6"
+                    Background="Transparent"
+                    BorderThickness="0">
+              <controls:IconGlyphControl IconKey="x-lg" IconType="BootstrapIcon" GlyphSize="12" />
+            </Button>
+            <Button Grid.Column="2"
+                    Classes="view-toggle"
+                    Classes.active="{Binding HasActiveFilters}"
+                    Content="{Binding FilterButtonText}"
+                    Command="{Binding ToggleFiltersPanelCommand}"
+                    Padding="9,6" />
+          </Grid>
+
+          <!-- Painel Expansível de Filtros Combinados -->
+          <Border Grid.Row="2"
+                  IsVisible="{Binding IsFiltersPanelOpen}"
+                  Background="{DynamicResource CardBackgroundBrush}"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="1"
+                  CornerRadius="10"
+                  Padding="12"
+                  Margin="14,0,14,10">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Text="Filtros avançados" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <Button Grid.Column="1" Content="Limpar filtros" Command="{Binding ClearAllFiltersCommand}" FontSize="11" Padding="6,2" IsVisible="{Binding HasActiveFilters}" />
+              </Grid>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="Caderno" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ComboBox ItemsSource="{Binding NotebookFilterOptions}"
+                          SelectedItem="{Binding SelectedFilterNotebook}"
+                          HorizontalAlignment="Stretch"
+                          FontSize="12">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NotebookFilterOption">
+                      <TextBlock Text="{Binding DisplayName}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+
+              <StackPanel Spacing="4" IsVisible="{Binding !HasNoTags}">
+                <TextBlock Text="Filtrar por tags (múltipla seleção)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ItemsControl ItemsSource="{Binding FilterTagChips}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FilterTagChipViewModel">
+                      <Button Classes="filter-chip"
+                              Classes.active="{Binding IsSelected}"
+                              Command="{Binding ToggleCommand}"
+                              CommandParameter="{Binding}"
+                              Margin="0,0,5,5">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <Border Width="7" Height="7" CornerRadius="4" Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Name, StringFormat='#{0}'}" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <CheckBox IsChecked="{Binding FilterOnlyFavorites}" Content="Somente notas favoritas" FontSize="12" />
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="Data de modificação" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <WrapPanel Orientation="Horizontal">
+                  <Button Classes="filter-chip" Classes.active="{Binding IsUpdatedAny}" Content="Qualquer" Command="{Binding SetUpdatedPresetCommand}" CommandParameter="{x:Static vm:DateFilterPreset.Any}" Margin="0,0,4,4" />
+                  <Button Classes="filter-chip" Classes.active="{Binding IsUpdatedToday}" Content="Hoje" Command="{Binding SetUpdatedPresetCommand}" CommandParameter="{x:Static vm:DateFilterPreset.Today}" Margin="0,0,4,4" />
+                  <Button Classes="filter-chip" Classes.active="{Binding IsUpdated7Days}" Content="7 dias" Command="{Binding SetUpdatedPresetCommand}" CommandParameter="{x:Static vm:DateFilterPreset.Last7Days}" Margin="0,0,4,4" />
+                  <Button Classes="filter-chip" Classes.active="{Binding IsUpdated30Days}" Content="30 dias" Command="{Binding SetUpdatedPresetCommand}" CommandParameter="{x:Static vm:DateFilterPreset.Last30Days}" Margin="0,0,4,4" />
+                </WrapPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="Data de criação" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <WrapPanel Orientation="Horizontal">
+                  <Button Classes="filter-chip" Classes.active="{Binding IsCreatedAny}" Content="Qualquer" Command="{Binding SetCreatedPresetCommand}" CommandParameter="{x:Static vm:DateFilterPreset.Any}" Margin="0,0,4,4" />
+                  <Button Classes="filter-chip" Classes.active="{Binding IsCreatedToday}" Content="Hoje" Command="{Binding SetCreatedPresetCommand}" CommandParameter="{x:Static vm:DateFilterPreset.Today}" Margin="0,0,4,4" />
+                  <Button Classes="filter-chip" Classes.active="{Binding IsCreated7Days}" Content="7 dias" Command="{Binding SetCreatedPresetCommand}" CommandParameter="{x:Static vm:DateFilterPreset.Last7Days}" Margin="0,0,4,4" />
+                  <Button Classes="filter-chip" Classes.active="{Binding IsCreated30Days}" Content="30 dias" Command="{Binding SetCreatedPresetCommand}" CommandParameter="{x:Static vm:DateFilterPreset.Last30Days}" Margin="0,0,4,4" />
+                </WrapPanel>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Seletor de Modo de Visualização -->
+          <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="4" Margin="14,0,14,10">
+            <Button Classes="view-toggle"
+                    Classes.active="{Binding IsCompactView}"
+                    Content="Compacta"
+                    Command="{Binding SetViewModeCommand}"
+                    CommandParameter="{x:Static models:NotesViewMode.CompactList}" />
+            <Button Classes="view-toggle"
+                    Classes.active="{Binding IsDetailedView}"
+                    Content="Detalhada"
+                    Command="{Binding SetViewModeCommand}"
+                    CommandParameter="{x:Static models:NotesViewMode.DetailedList}" />
+            <Button Classes="view-toggle"
+                    Classes.active="{Binding IsCardGridView}"
+                    Content="Grade"
+                    Command="{Binding SetViewModeCommand}"
+                    CommandParameter="{x:Static models:NotesViewMode.CardGrid}" />
+          </StackPanel>
+
+          <ScrollViewer Grid.Row="4" Padding="10,0,10,12">
+            <Panel>
+              <StackPanel IsVisible="{Binding HasNoNotes}"
+                          VerticalAlignment="Center"
+                          HorizontalAlignment="Center"
+                          Spacing="10"
+                          Margin="16,40">
+                <controls:IconGlyphControl IconKey="journal-text" IconType="BootstrapIcon" GlyphSize="32" HorizontalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock Text="Nenhuma nota encontrada"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="Crie uma nova nota ou ajuste seus filtros de busca."
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <Button Content="+ Criar nota"
+                        Command="{Binding CreateNewNoteCommand}"
+                        HorizontalAlignment="Center"
+                        Background="{DynamicResource AccentPrimaryBrush}"
+                        Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                        Padding="12,7"
+                        CornerRadius="8" />
+              </StackPanel>
+
+              <!-- Modo 1: Lista Compacta -->
+              <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding IsCompactView}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NoteListItemViewModel">
+                    <Button Classes="note-item"
+                            Classes.active="{Binding IsSelected}"
+                            Command="{Binding SelectCommand}"
+                            CommandParameter="{Binding}"
+                            Margin="0,0,0,6"
+                            Padding="10,8">
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
+                        <controls:IconGlyphControl Grid.Column="0" IconKey="{Binding IconKey}" IconType="{Binding IconType}" GlyphSize="15" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <controls:IconGlyphControl Grid.Column="2" IconKey="pin-angle" IconType="BootstrapIcon" GlyphSize="11" IsVisible="{Binding IsPinned}" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+                        <controls:IconGlyphControl Grid.Column="3" IconKey="star-fill" IconType="BootstrapIcon" GlyphSize="11" IsVisible="{Binding IsFavorite}" Foreground="{DynamicResource FavoriteBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="4" Text="{Binding UpdatedAt, Converter={x:Static conv:DateTimeOffsetDisplayConverter.Instance}}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- Modo 2: Lista Detalhada -->
+              <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding IsDetailedView}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NoteListItemViewModel">
+                    <Button Classes="note-item"
+                            Classes.active="{Binding IsSelected}"
+                            Command="{Binding SelectCommand}"
+                            CommandParameter="{Binding}"
+                            Margin="0,0,0,8">
+                      <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
+                          <controls:IconGlyphControl Grid.Column="0" IconKey="{Binding IconKey}" IconType="{Binding IconType}" GlyphSize="16" Margin="0,0,4,0" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                          <controls:IconGlyphControl Grid.Column="2" IconKey="pin-angle" IconType="BootstrapIcon" GlyphSize="12" IsVisible="{Binding IsPinned}" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+                          <controls:IconGlyphControl Grid.Column="3" IconKey="star-fill" IconType="BootstrapIcon" GlyphSize="12" IsVisible="{Binding IsFavorite}" Foreground="{DynamicResource FavoriteBrush}" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <TextBlock Text="{Binding PlainTextPreview}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="Wrap" />
+
+                        <ItemsControl ItemsSource="{Binding Tags}" IsVisible="{Binding HasTags}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:TagSummaryDto">
+                              <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="6,2" Margin="0,0,4,2">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                  <Border Width="6" Height="6" CornerRadius="3" Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" VerticalAlignment="Center" />
+                                  <TextBlock Text="{Binding Name, StringFormat='#{0}'}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </StackPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <Border Width="7" Height="7" CornerRadius="4" Background="{Binding NotebookColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding NotebookName}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="2"
+                                     Text="{Binding UpdatedAt, Converter={x:Static conv:DateTimeOffsetDisplayConverter.Instance}}"
+                                     FontSize="11"
+                                     Foreground="{DynamicResource TextMutedBrush}" />
+                        </Grid>
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- Modo 3: Grade de Cartões -->
+              <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding IsCardGridView}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NoteListItemViewModel">
+                    <Button Classes="note-item"
+                            Classes.active="{Binding IsSelected}"
+                            Command="{Binding SelectCommand}"
+                            CommandParameter="{Binding}"
+                            Width="160"
+                            Height="152"
+                            Margin="0,0,8,8"
+                            VerticalContentAlignment="Stretch">
+                      <Grid RowDefinitions="Auto,*,Auto">
+                        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
+                          <controls:IconGlyphControl Grid.Column="0" IconKey="{Binding IconKey}" IconType="{Binding IconType}" GlyphSize="15" Margin="0,0,5,0" />
+                          <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                          <controls:IconGlyphControl Grid.Column="2" IconKey="star-fill" IconType="BootstrapIcon" GlyphSize="11" IsVisible="{Binding IsFavorite}" Foreground="{DynamicResource FavoriteBrush}" />
+                        </Grid>
+
+                        <TextBlock Grid.Row="1"
+                                   Text="{Binding PlainTextPreview}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   MaxLines="4"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,6" />
+
+                        <StackPanel Grid.Row="2" Spacing="2">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Border Width="6" Height="6" CornerRadius="3" Background="{Binding NotebookColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding NotebookName}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <TextBlock Text="{Binding UpdatedAt, Converter={x:Static conv:DateTimeOffsetDisplayConverter.Instance}}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Panel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <GridSplitter Grid.Column="1"
+                    Width="1"
+                    Background="{DynamicResource BorderSubtleBrush}"
+                    ResizeDirection="Columns" />
+
+      <!-- Editor da Nota -->
+      <Border Grid.Column="2" Background="{DynamicResource EditorBackgroundBrush}">
+        <Panel>
+          <StackPanel IsVisible="{Binding !HasSelectedNote}"
+                      VerticalAlignment="Center"
+                      HorizontalAlignment="Center"
+                      Spacing="12">
+            <TextBlock Text="🦊" FontSize="42" HorizontalAlignment="Center" />
+            <TextBlock Text="Selecione uma nota ou crie uma nova"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Organize suas notas em cadernos, tags, favoritos e filtros combinados."
+                       FontSize="13"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+            <Button Content="+ Nova nota"
+                    Command="{Binding CreateNewNoteCommand}"
+                    HorizontalAlignment="Center"
+                    Background="{DynamicResource AccentPrimaryBrush}"
+                    Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                    Padding="14,8"
+                    CornerRadius="8" />
+          </StackPanel>
+
+          <Grid IsVisible="{Binding HasSelectedNote}" RowDefinitions="Auto,Auto,Auto,*">
+            <!-- Barra superior: Mover Caderno, Status e Ações -->
+            <Border Grid.Row="0"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="20,9">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <ComboBox ItemsSource="{Binding ActiveNotebooksForMove}"
+                            SelectedItem="{Binding SelectedNoteNotebook}"
+                            ToolTip.Tip="Mover nota para outro caderno"
+                            MinWidth="150"
+                            FontSize="12">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="models:NotebookSummaryDto">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Border Width="8" Height="8" CornerRadius="4" Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Name}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+
+                  <TextBlock Text="{Binding Editor.UpdatedAt, Converter={x:Static conv:DateTimeOffsetDisplayConverter.Instance}, StringFormat='Atualizada: {0}'}"
+                             FontSize="12"
+                             Foreground="{DynamicResource TextMutedBrush}"
+                             VerticalAlignment="Center" />
+
+                  <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Editor.AutoSaveStatusText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                  <Button Command="{Binding TogglePinnedCommand}"
+                          ToolTip.Tip="Fixar nota no topo"
+                          Padding="9,6"
+                          CornerRadius="6"
+                          Background="{DynamicResource SurfaceSubtleBrush}">
+                    <Panel>
+                      <TextBlock Text="📌 Fixada" IsVisible="{Binding Editor.IsPinned}" FontSize="12" Foreground="{DynamicResource AccentPrimaryBrush}" FontWeight="SemiBold" />
+                      <TextBlock Text="Fixar" IsVisible="{Binding !Editor.IsPinned}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Panel>
+                  </Button>
+
+                  <Button Command="{Binding ToggleFavoriteCommand}"
+                          ToolTip.Tip="Alternar favorito"
+                          Padding="9,6"
+                          CornerRadius="6"
+                          Background="{DynamicResource SurfaceSubtleBrush}">
+                    <Panel>
+                      <TextBlock Text="★ Favorita" IsVisible="{Binding Editor.IsFavorite}" FontSize="12" Foreground="{DynamicResource FavoriteBrush}" FontWeight="SemiBold" />
+                      <TextBlock Text="☆ Favoritar" IsVisible="{Binding !Editor.IsFavorite}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Panel>
+                  </Button>
+
+                  <Button Command="{Binding ToggleArchivedCommand}"
+                          Padding="9,6"
+                          CornerRadius="6"
+                          Background="{DynamicResource SurfaceSubtleBrush}">
+                    <Panel>
+                      <TextBlock Text="Desarquivar" IsVisible="{Binding Editor.IsArchived}" FontSize="12" />
+                      <TextBlock Text="Arquivar" IsVisible="{Binding !Editor.IsArchived}" FontSize="12" />
+                    </Panel>
+                  </Button>
+
+                  <Button Content="Excluir"
+                          Command="{Binding RequestDeleteNoteCommand}"
+                          Padding="9,6"
+                          CornerRadius="6"
+                          Foreground="{DynamicResource DangerBrush}"
+                          Background="{DynamicResource SurfaceSubtleBrush}"
+                          FontSize="12" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- Barra de Tags da Nota -->
+            <Border Grid.Row="1"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="20,6">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Command="{Binding ManageNoteTagsCommand}"
+                        Background="{DynamicResource SurfaceSubtleBrush}"
+                        CornerRadius="12"
+                        Padding="10,4"
+                        FontSize="11">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <controls:IconGlyphControl IconKey="tags" IconType="BootstrapIcon" GlyphSize="12" />
+                    <TextBlock Text="+ Tags" />
+                  </StackPanel>
+                </Button>
+
+                <ItemsControl ItemsSource="{Binding Editor.Tags}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NoteTagChipViewModel">
+                      <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                              BorderBrush="{DynamicResource BorderSubtleBrush}"
+                              BorderThickness="1"
+                              CornerRadius="12"
+                              Padding="8,3"
+                              Margin="0,0,6,0">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Border Width="8" Height="8" CornerRadius="4" Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" VerticalAlignment="Center" />
+                          <controls:IconGlyphControl IconKey="{Binding IconKey}" IconType="{Binding IconType}" GlyphSize="12" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Name}" FontSize="11" VerticalAlignment="Center" />
+                          <Button Content="×"
+                                  Command="{Binding RemoveCommand}"
+                                  CommandParameter="{Binding Id}"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  Padding="3,0"
+                                  FontSize="12"
+                                  Foreground="{DynamicResource TextMutedBrush}" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <!-- Confirmação explícita de exclusão -->
+            <Border Grid.Row="2"
+                    IsVisible="{Binding IsDeleteConfirmVisible}"
+                    Background="{DynamicResource DangerSoftBrush}"
+                    Padding="24,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Text="Deseja realmente excluir esta nota?"
+                           Foreground="{DynamicResource DangerBrush}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                  <Button Content="Cancelar" Command="{Binding CancelDeleteNoteCommand}" Padding="10,5" />
+                  <Button Content="Confirmar exclusão"
+                          Command="{Binding ConfirmDeleteNoteCommand}"
+                          Background="{DynamicResource DangerBrush}"
+                          Foreground="White"
+                          Padding="12,5" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- Editor Rico em Blocos -->
+            <controls:NoteEditorControl Grid.Row="3" DataContext="{Binding Editor}" />
+          </Grid>
+        </Panel>
+      </Border>
+    </Grid>
+
+    <!-- ==================== ÁREA PRINCIPAL: CONFIGURAÇÕES ==================== -->
+    <Grid Grid.Column="1"
+          IsVisible="{Binding IsSettingsOpen}"
+          RowDefinitions="Auto,*">
+      <Border Grid.Row="0"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="20,12">
+        <Button Content="← Voltar para notas"
+                Command="{Binding CloseSettingsCommand}"
+                Padding="12,6"
+                CornerRadius="8" />
+      </Border>
+      <views:SettingsView Grid.Row="1" DataContext="{Binding Settings}" />
+    </Grid>
+  </Grid>
+</UserControl>

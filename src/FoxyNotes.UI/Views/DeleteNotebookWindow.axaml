@@ -1,0 +1,105 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FoxyNotes.UI.ViewModels"
+        xmlns:models="using:FoxyNotes.Application.Models"
+        x:Class="FoxyNotes.UI.Views.DeleteNotebookWindow"
+        x:DataType="vm:DeleteNotebookDialogViewModel"
+        Title="Excluir caderno"
+        Width="470"
+        Height="390"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Window.Styles>
+    <Style Selector="Button.mode-card">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.mode-card.active">
+      <Setter Property="Background" Value="{DynamicResource ItemSelectedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <Border Padding="24">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+      <StackPanel Grid.Row="0" Spacing="6">
+        <TextBlock Text="{Binding NotebookName, StringFormat='Excluir caderno &quot;{0}&quot;'}"
+                   FontSize="19"
+                   FontWeight="Bold"
+                   Foreground="{DynamicResource TextPrimaryBrush}"
+                   TextWrapping="Wrap" />
+        <TextBlock IsVisible="{Binding !HasNotes}"
+                   Text="Este caderno não possui nenhuma nota. Deseja realmente excluí-lo?"
+                   FontSize="13"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   TextWrapping="Wrap" />
+        <Border IsVisible="{Binding HasNotes}"
+                Background="{DynamicResource DangerSoftBrush}"
+                CornerRadius="8"
+                Padding="12,8">
+          <TextBlock Text="{Binding NoteCount, StringFormat='Este caderno contém {0} nota(s). Escolha o que fazer com o conteúdo antes de excluir:'}"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource DangerBrush}"
+                     TextWrapping="Wrap" />
+        </Border>
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" IsVisible="{Binding HasNotes}" Spacing="10">
+        <!-- Opção 1: Mover notas -->
+        <Button Classes="mode-card"
+                Classes.active="{Binding IsMoveMode}"
+                IsEnabled="{Binding CanMoveNotes}"
+                Command="{Binding ChooseMoveModeCommand}">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Mover notas para outro caderno (recomendado)"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <ComboBox ItemsSource="{Binding AvailableTargets}"
+                      SelectedItem="{Binding SelectedTargetNotebook}"
+                      IsEnabled="{Binding IsMoveMode}"
+                      HorizontalAlignment="Stretch">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="models:NotebookSummaryDto">
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+        </Button>
+
+        <!-- Opção 2: Excluir notas com o caderno -->
+        <Button Classes="mode-card"
+                Classes.active="{Binding IsDeleteNotesMode}"
+                Command="{Binding ChooseDeleteNotesModeCommand}">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Excluir também todas as notas deste caderno"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource DangerBrush}" />
+            <CheckBox IsChecked="{Binding ExplicitDeleteNotesConfirmed}"
+                      IsVisible="{Binding IsDeleteNotesMode}"
+                      Content="{Binding NoteCount, StringFormat='Confirmo a exclusão das {0} nota(s) deste caderno'}"
+                      FontSize="12" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Content="Cancelar" Command="{Binding CancelCommand}" Padding="14,8" />
+        <Button Content="Excluir caderno"
+                Command="{Binding ConfirmCommand}"
+                Background="{DynamicResource DangerBrush}"
+                Foreground="White"
+                FontWeight="SemiBold"
+                Padding="16,8" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

@@ -1,0 +1,98 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FoxyNotes.UI.ViewModels"
+        xmlns:conv="using:FoxyNotes.UI.Converters"
+        xmlns:controls="using:FoxyNotes.UI.Controls"
+        x:Class="FoxyNotes.UI.Views.TagEditorWindow"
+        x:DataType="vm:TagEditorDialogViewModel"
+        Title="{Binding DialogTitle}"
+        Width="420"
+        Height="360"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Window.Styles>
+    <Style Selector="Button.chip">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="5" />
+    </Style>
+    <Style Selector="Button.chip.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <Border Padding="24">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12">
+        <Button Command="{Binding OpenIconPickerCommand}"
+                ToolTip.Tip="Escolher ícone Bootstrap ou Emoji"
+                Width="42"
+                Height="42"
+                CornerRadius="10"
+                Background="{DynamicResource SurfaceSubtleBrush}"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center">
+          <controls:IconGlyphControl IconKey="{Binding SelectedIcon}"
+                                     IconType="{Binding SelectedIconType}"
+                                     GlyphSize="20" />
+        </Button>
+        <StackPanel VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="{Binding DialogTitle}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock Text="Clique no ícone ao lado para personalizar com Bootstrap Icon ou Emoji." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Spacing="14">
+        <StackPanel Spacing="6">
+          <TextBlock Text="Nome da tag" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBox Text="{Binding Name}" PlaceholderText="Ex.: Urgente, Projeto X, Revisão..." MaxLength="60" />
+        </StackPanel>
+
+        <StackPanel Spacing="6">
+          <TextBlock Text="Cor" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <ItemsControl ItemsSource="{Binding AvailableColors}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SelectableOptionViewModel">
+                <Button Classes="chip"
+                        Classes.selected="{Binding IsSelected}"
+                        Command="{Binding SelectCommand}"
+                        CommandParameter="{Binding Value}"
+                        Margin="0,0,8,6">
+                  <Border Width="22"
+                          Height="22"
+                          CornerRadius="11"
+                          Background="{Binding Value, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <TextBlock Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   Foreground="{DynamicResource DangerBrush}"
+                   FontSize="12" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Content="Cancelar" Command="{Binding CancelCommand}" Padding="14,8" />
+        <Button Content="{Binding ConfirmButtonText}"
+                Command="{Binding ConfirmCommand}"
+                Background="{DynamicResource AccentPrimaryBrush}"
+                Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                FontWeight="SemiBold"
+                Padding="16,8" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

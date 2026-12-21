@@ -1,0 +1,105 @@
+## ============================================================================
+## FoxyNotes — .gitignore (.NET 10 / Avalonia UI / Windows / Linux / Android)
+## ============================================================================
+
+# Compilação e artefatos .NET / MSBuild
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+ARM/
+ARM64/
+artifacts/
+publish/
+out/
+*.dll
+*.exe
+*.pdb
+*.mdb
+*.nupkg
+*.snupkg
+*.vsidx
+project.lock.json
+project.fragment.lock.json
+*.csproj.AssemblyReference.cache
+GeneratedMSBuildEditorConfig.editorconfig
+
+# Testes e cobertura de código
+TestResults/
+coverage*/
+*.coverage
+*.coveragexml
+*.trx
+
+# IDEs e editores
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*~
+*.swp
+*.swo
+
+# Bancos SQLite locais, dados de usuário e backups
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.bak
+*.tmp
+backups/
+foxynotes-data/
+logs/
+*.log
+
+# Segredos, credenciais OAuth e chaves/certificados de assinatura
+.env
+.env.*
+appsettings.*.local.json
+secrets.json
+secrets.dat
+*client_secret*.json
+*.pfx
+*.p12
+*.snk
+*.key
+*.pem
+*.cer
+*.crt
+*.jks
+*.keystore
+
+# Pacotes de distribuição, instaladores e binários empacotados
+*.msi
+*.msix
+*.appx
+*.appxbundle
+*.AppImage
+*.apk
+*.aab
+*.sha256
+AppDir/
+*.AppDir/
+
+# Android / Gradle / SDK local
+.gradle/
+local.properties
+captures/
+
+# Arquivos temporários dos sistemas operacionais
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+.AppleDouble
+.LSOverride
+._*

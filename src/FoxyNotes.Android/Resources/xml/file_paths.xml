@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+  <files-path name="foxynotes_attachments" path="FoxyNotes/attachments/" />
+  <files-path name="foxynotes_updates" path="FoxyNotes/updates/staging/" />
+  <cache-path name="foxynotes_cache" path="." />
+</paths>

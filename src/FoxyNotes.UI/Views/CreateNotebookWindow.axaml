@@ -1,0 +1,148 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FoxyNotes.UI.ViewModels"
+        xmlns:conv="using:FoxyNotes.UI.Converters"
+        xmlns:controls="using:FoxyNotes.UI.Controls"
+        x:Class="FoxyNotes.UI.Views.CreateNotebookWindow"
+        x:DataType="vm:CreateNotebookDialogViewModel"
+        Title="{Binding DialogTitle}"
+        Width="460"
+        Height="520"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Window.Styles>
+    <Style Selector="Button.chip">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="8" />
+    </Style>
+    <Style Selector="Button.chip.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <Border Padding="24">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12">
+        <Border Width="42"
+                Height="42"
+                CornerRadius="10"
+                Background="{DynamicResource AccentSoftBrush}">
+          <controls:IconGlyphControl IconKey="{Binding SelectedIcon}"
+                                     IconType="{Binding SelectedIconType}"
+                                     GlyphSize="22" />
+        </Border>
+        <StackPanel Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding DialogTitle}"
+                     FontSize="20"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock Text="Escolha nome, ícone Bootstrap/Emoji e cor identificadora."
+                     FontSize="12"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+      </StackPanel>
+
+      <ScrollViewer Grid.Row="1">
+        <StackPanel Spacing="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Nome" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBox Text="{Binding Name}"
+                     PlaceholderText="Ex.: Projetos Pessoais, Estudos, Trabalho..."
+                     MaxLength="120" />
+          </StackPanel>
+
+          <StackPanel Spacing="6">
+            <TextBlock Text="Descrição (opcional)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBox Text="{Binding Description}"
+                     PlaceholderText="Breve descrição do conteúdo deste caderno"
+                     MaxLength="500"
+                     AcceptsReturn="True"
+                     Height="60"
+                     TextWrapping="Wrap" />
+          </StackPanel>
+
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0" Text="Ícone" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+              <Button Grid.Column="1"
+                      Content="Escolher Bootstrap Icon / Emoji..."
+                      Command="{Binding OpenIconPickerCommand}"
+                      Padding="10,4"
+                      FontSize="11"
+                      CornerRadius="6" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding AvailableIcons}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SelectableOptionViewModel">
+                  <Button Classes="chip"
+                          Classes.selected="{Binding IsSelected}"
+                          Command="{Binding SelectCommand}"
+                          CommandParameter="{Binding Value}"
+                          Margin="0,0,6,6"
+                          Width="38"
+                          Height="38"
+                          HorizontalContentAlignment="Center"
+                          VerticalContentAlignment="Center">
+                    <TextBlock Text="{Binding Value}" FontSize="18" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <StackPanel Spacing="6">
+            <TextBlock Text="Cor identificadora" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <ItemsControl ItemsSource="{Binding AvailableColors}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SelectableOptionViewModel">
+                  <Button Classes="chip"
+                          Classes.selected="{Binding IsSelected}"
+                          Command="{Binding SelectCommand}"
+                          CommandParameter="{Binding Value}"
+                          Margin="0,0,8,6"
+                          Padding="4">
+                    <Border Width="22"
+                            Height="22"
+                            CornerRadius="11"
+                            Background="{Binding Value, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <TextBlock Text="{Binding ErrorMessage}"
+                     IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     Foreground="{DynamicResource DangerBrush}"
+                     FontSize="12" />
+        </StackPanel>
+      </ScrollViewer>
+
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Content="Cancelar" Command="{Binding CancelCommand}" Padding="14,8" />
+        <Button Content="{Binding ConfirmButtonText}"
+                Command="{Binding ConfirmCommand}"
+                Background="{DynamicResource AccentPrimaryBrush}"
+                Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                FontWeight="SemiBold"
+                Padding="16,8" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

@@ -1,0 +1,136 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FoxyNotes.UI.ViewModels"
+        xmlns:conv="using:FoxyNotes.UI.Converters"
+        x:Class="FoxyNotes.UI.Views.UpdateDialogWindow"
+        x:DataType="vm:UpdateDialogViewModel"
+        Title="Atualização do FoxyNotes"
+        Width="580"
+        SizeToContent="Height"
+        MinHeight="430"
+        MaxHeight="680"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Border Padding="24">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+      <!-- Cabeçalho -->
+      <StackPanel Grid.Row="0" Spacing="6">
+        <TextBlock Text="{Binding HeaderTitle}"
+                   FontSize="20"
+                   FontWeight="Bold"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+        <TextBlock Text="{Binding VersionComparisonText}"
+                   FontSize="13"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource AccentPrimaryBrush}" />
+        <TextBlock Text="{Binding PublishedAtText}"
+                   FontSize="11"
+                   Foreground="{DynamicResource TextMutedBrush}" />
+      </StackPanel>
+
+      <!-- Novidades, Progresso e Confirmação -->
+      <StackPanel Grid.Row="1" Spacing="12">
+        <Border Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Novidades desta versão" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+            <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto">
+              <TextBlock Text="{Binding Update.ReleaseNotes}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+
+        <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12">
+          <StackPanel Spacing="4">
+            <TextBlock Text="{Binding PlatformText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasExpectedSize}">
+              <TextBlock Text="Arquivo:" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Text="{Binding Update.Asset.FileName}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Text="•" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+              <TextBlock Text="{Binding PackageSizeBytes, Converter={x:Static conv:ByteSizeFormatConverter.Instance}}"
+                         FontSize="11"
+                         Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+            <SelectableTextBlock Text="{Binding ExpectedSha256, StringFormat='SHA-256: {0}'}"
+                                 FontSize="10"
+                                 Foreground="{DynamicResource TextMutedBrush}" />
+          </StackPanel>
+        </Border>
+
+        <StackPanel IsVisible="{Binding IsDownloading}" Spacing="6">
+          <ProgressBar Minimum="0"
+                       Maximum="100"
+                       Value="{Binding DownloadProgressPercentage}"
+                       Height="8" />
+          <TextBlock Text="{Binding DownloadStatusText}"
+                     FontSize="12"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+
+        <Border IsVisible="{Binding IsDownloadedAndVerified}"
+                Background="{DynamicResource AccentSoftBrush}"
+                CornerRadius="10"
+                Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding VerificationSummary}"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource SuccessBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="Um backup local automático dos seus cadernos, notas e anexos será criado antes de iniciar a instalação. Seus dados não serão sobrescritos."
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextWrapping="Wrap" />
+            <CheckBox IsChecked="{Binding IsInstallConfirmed}"
+                      Content="Confirmo que desejo instalar esta atualização agora"
+                      FontSize="12"
+                      FontWeight="SemiBold" />
+          </StackPanel>
+        </Border>
+
+        <Border IsVisible="{Binding HasError}"
+                Background="{DynamicResource DangerSoftBrush}"
+                CornerRadius="8"
+                Padding="10,8">
+          <TextBlock Text="{Binding ErrorMessage}"
+                     FontSize="12"
+                     Foreground="{DynamicResource DangerBrush}"
+                     TextWrapping="Wrap" />
+        </Border>
+      </StackPanel>
+
+      <!-- Botões -->
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Content="Cancelar" Command="{Binding CancelCommand}" Padding="14,8" />
+
+        <Button Content="{Binding DownloadButtonText}"
+                IsVisible="{Binding IsReadyToDownload}"
+                Command="{Binding StartDownloadCommand}"
+                Background="{DynamicResource AccentPrimaryBrush}"
+                Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                FontWeight="SemiBold"
+                Padding="16,8" />
+
+        <Button Content="Instalar atualização"
+                IsVisible="{Binding IsDownloadedAndVerified}"
+                Command="{Binding InstallUpdateCommand}"
+                Background="{DynamicResource AccentPrimaryBrush}"
+                Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                FontWeight="SemiBold"
+                Padding="16,8" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

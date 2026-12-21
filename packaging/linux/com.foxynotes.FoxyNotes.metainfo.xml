@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.foxynotes.FoxyNotes</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>FoxyNotes</name>
+  <summary>Notas, cadernos, checklists, anexos e sincronização multiplataforma</summary>
+  <description>
+    <p>
+      FoxyNotes é um aplicativo desktop e móvel de anotações e organização pessoal com armazenamento
+      SQLite local offline-first, editor rico em blocos, ícones e sincronização segura com nuvem.
+    </p>
+  </description>
+  <launchable type="desktop-id">foxynotes.desktop</launchable>
+  <provides>
+    <binary>FoxyNotes.Desktop</binary>
+  </provides>
+  <releases>
+    <release version="1.0.0" date="2026-12-21" />
+  </releases>
+</component>

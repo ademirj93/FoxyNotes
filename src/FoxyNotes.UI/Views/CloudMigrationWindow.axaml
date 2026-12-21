@@ -1,0 +1,132 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FoxyNotes.UI.ViewModels"
+        x:Class="FoxyNotes.UI.Views.CloudMigrationWindow"
+        x:DataType="vm:CloudMigrationDialogViewModel"
+        Title="Configurar Sincronização na Nuvem"
+        Width="540"
+        SizeToContent="Height"
+        MinHeight="340"
+        MaxHeight="620"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Window.Styles>
+    <Style Selector="Button.mode-card">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="14" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.mode-card.active">
+      <Setter Property="Background" Value="{DynamicResource ItemSelectedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <Border Padding="24">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+      <!-- Cabeçalho -->
+      <StackPanel Grid.Row="0" Spacing="8">
+        <TextBlock Text="{Binding ProviderName, StringFormat='Conta {0} conectada'}"
+                   FontSize="19"
+                   FontWeight="Bold"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+
+        <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,8">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Dados atuais neste dispositivo:" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+            <TextBlock Text="{Binding LocalSummaryText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- Cenário A: conta vazia -->
+      <StackPanel Grid.Row="1" IsVisible="{Binding IsScenarioA}" Spacing="10">
+        <Border Background="{DynamicResource AccentSoftBrush}"
+                CornerRadius="10"
+                Padding="14">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Nenhum dado anterior do FoxyNotes encontrado na nuvem"
+                       FontWeight="SemiBold"
+                       FontSize="13"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="Podemos criar a estrutura do FoxyNotes na sua conta em nuvem, enviar seus cadernos, notas, tags e anexos locais e iniciar a sincronização automática entre dispositivos."
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- Cenário B: dados já existentes na nuvem -->
+      <StackPanel Grid.Row="1" IsVisible="{Binding IsScenarioB}" Spacing="10">
+        <Border Background="{DynamicResource AccentSoftBrush}"
+                CornerRadius="8"
+                Padding="12,8">
+          <TextBlock Text="Já existem dados do FoxyNotes nesta conta em nuvem. Escolha como integrar os dados locais e os da nuvem:"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimaryBrush}"
+                     TextWrapping="Wrap" />
+        </Border>
+
+        <!-- Opção 1: Sincronizar e mesclar -->
+        <Button Classes="mode-card"
+                Classes.active="{Binding IsMergeMode}"
+                Command="{Binding ChooseMergeModeCommand}">
+          <StackPanel Spacing="4">
+            <TextBlock Text="Opção 1 — Sincronizar e mesclar os dados (recomendado)"
+                       FontWeight="SemiBold"
+                       FontSize="13"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Preserva integralmente os dados da nuvem, adiciona cadernos, notas, tags e anexos locais por UUID sem sobrescrever registros existentes e detecta conflitos para comparação manual."
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Button>
+
+        <!-- Opção 2: Usar dados da nuvem -->
+        <Button Classes="mode-card"
+                Classes.active="{Binding IsReplaceMode}"
+                Command="{Binding ChooseReplaceModeCommand}">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Opção 2 — Utilizar os dados da nuvem"
+                       FontWeight="SemiBold"
+                       FontSize="13"
+                       Foreground="{DynamicResource DangerBrush}" />
+            <TextBlock Text="Substitui a estrutura local pelos dados existentes na nuvem. Um backup completo da base local atual será criado automaticamente antes da operação."
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextWrapping="Wrap" />
+            <CheckBox IsChecked="{Binding IsReplaceExplicitlyConfirmed}"
+                      IsVisible="{Binding IsReplaceMode}"
+                      Content="Confirmo a substituição dos dados locais pelos dados da nuvem"
+                      FontSize="12" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+
+      <!-- Ações -->
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+        <Button Content="Cancelar" Command="{Binding CancelCommand}" Padding="14,8" />
+        <Button Content="{Binding ConfirmButtonText}"
+                Command="{Binding ConfirmCommand}"
+                Background="{DynamicResource AccentPrimaryBrush}"
+                Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                FontWeight="SemiBold"
+                Padding="16,8" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

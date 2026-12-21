@@ -1,0 +1,376 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FoxyNotes.UI.ViewModels"
+             xmlns:views="using:FoxyNotes.UI.Views"
+             xmlns:controls="using:FoxyNotes.UI.Controls"
+             xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
+             x:Class="FoxyNotes.UI.Views.MobileShellView"
+             x:DataType="vm:MobileShellViewModel"
+             Background="{DynamicResource AppBackgroundBrush}">
+
+  <UserControl.Styles>
+    <Style Selector="Button.mobile-tab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="4,8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.mobile-tab.active">
+      <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.mobile-card">
+      <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="14,12" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid>
+    <!-- CAMADA 1: NAVEGAÇÃO PRINCIPAL POR ABAS INFERIORES -->
+    <Grid RowDefinitions="Auto,*,Auto" IsVisible="{Binding !IsEditorScreenOpen}">
+      <!-- Top App Bar Mobile -->
+      <Border Grid.Row="0"
+              Background="{DynamicResource SidebarBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="16,12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <svg:Svg Path="avares://FoxyNotes.UI/Assets/foxynotes-logo.svg"
+                     Width="30"
+                     Height="30"
+                     Stretch="Uniform"
+                     VerticalAlignment="Center" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding Shell.ActiveSectionTitle}"
+                         FontSize="16"
+                         FontWeight="Bold"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="{Binding Shell.SyncIndicatorText}"
+                         FontSize="10"
+                         Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button IsVisible="{Binding Shell.HasAvailableUpdate}"
+                    Command="{Binding Shell.OpenAvailableUpdateFromSidebarCommand}"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    CornerRadius="8"
+                    Padding="8,5">
+              <TextBlock Text="Atualizar" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+            </Button>
+            <Button IsVisible="{Binding Shell.IsCloudSyncEnabled}"
+                    Command="{Binding Shell.TriggerManualSyncFromSidebarCommand}"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Padding="8">
+              <controls:IconGlyphControl IconKey="cloud" IconType="BootstrapIcon" GlyphSize="16" />
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Área de Conteúdo da Aba Ativa -->
+      <Panel Grid.Row="1">
+        <!-- Aba 1: Notas -->
+        <Grid IsVisible="{Binding ShowNotesListStage}" RowDefinitions="Auto,*">
+          <Border Grid.Row="0" Padding="14,10" Background="{DynamicResource AppBackgroundBrush}">
+            <TextBox Text="{Binding Shell.SearchQuery}"
+                     PlaceholderText="Pesquisar notas, cadernos ou tags..."
+                     CornerRadius="10"
+                     Padding="12,9" />
+          </Border>
+
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="14,0,14,90" Spacing="10">
+              <Border IsVisible="{Binding Shell.HasNoNotes}"
+                      Background="{DynamicResource CardBackgroundBrush}"
+                      CornerRadius="12"
+                      Padding="24"
+                      Margin="0,12,0,0">
+                <TextBlock Text="Nenhuma nota encontrada. Toque em + para criar uma nova nota."
+                           FontSize="13"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           HorizontalAlignment="Center" />
+              </Border>
+
+              <ItemsControl ItemsSource="{Binding Shell.Notes}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NoteListItemViewModel">
+                    <Button Classes="mobile-card"
+                            Margin="0,0,0,8"
+                            Click="OnMobileNoteClicked">
+                      <StackPanel Spacing="5">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                          <controls:IconGlyphControl Grid.Column="0"
+                                                     IconKey="{Binding IconKey}"
+                                                     IconType="{Binding IconType}"
+                                                     GlyphSize="16" />
+                          <TextBlock Grid.Column="1"
+                                     Text="{Binding DisplayTitle}"
+                                     FontSize="15"
+                                     FontWeight="SemiBold"
+                                     TextTrimming="CharacterEllipsis"
+                                     Foreground="{DynamicResource TextPrimaryBrush}" />
+                          <controls:IconGlyphControl Grid.Column="2"
+                                                     IsVisible="{Binding IsFavorite}"
+                                                     IconKey="star-fill"
+                                                     IconType="BootstrapIcon"
+                                                     GlyphSize="13"
+                                                     Foreground="{DynamicResource AccentPrimaryBrush}" />
+                        </Grid>
+                        <TextBlock Text="{Binding PlainTextPreview}"
+                                   FontSize="13"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding NotebookName}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextMutedBrush}" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+
+        <!-- Aba 2: Cadernos -->
+        <ScrollViewer IsVisible="{Binding ShowNotebooksStage}" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="14,12,14,90" Spacing="10">
+            <Button Content="+ Novo caderno"
+                    Command="{Binding Shell.CreateNewNotebookCommand}"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    Foreground="{DynamicResource AccentPrimaryBrush}"
+                    FontWeight="SemiBold"
+                    CornerRadius="10"
+                    Padding="12,10"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+
+            <ItemsControl ItemsSource="{Binding Shell.Notebooks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:NotebookNavItemViewModel">
+                  <Button Classes="mobile-card"
+                          Margin="0,0,0,8"
+                          Click="OnMobileNotebookClicked">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                      <controls:IconGlyphControl Grid.Column="0"
+                                                 IconKey="{Binding IconKey}"
+                                                 IconType="{Binding IconType}"
+                                                 GlyphSize="18" />
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding NoteCount, StringFormat='{}{0} nota(s)'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      </StackPanel>
+                      <controls:IconGlyphControl Grid.Column="2" IconKey="chevron-right" IconType="BootstrapIcon" GlyphSize="14" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- Aba 3: Tags -->
+        <ScrollViewer IsVisible="{Binding ShowTagsStage}" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="14,12,14,90" Spacing="10">
+            <Button Content="+ Nova tag"
+                    Command="{Binding Shell.CreateNewTagCommand}"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    Foreground="{DynamicResource AccentPrimaryBrush}"
+                    FontWeight="SemiBold"
+                    CornerRadius="10"
+                    Padding="12,10"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+
+            <ItemsControl ItemsSource="{Binding Shell.Tags}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:TagNavItemViewModel">
+                  <Button Classes="mobile-card"
+                          Margin="0,0,0,8"
+                          Click="OnMobileTagClicked">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                      <controls:IconGlyphControl Grid.Column="0"
+                                                 IconKey="{Binding IconKey}"
+                                                 IconType="{Binding IconType}"
+                                                 GlyphSize="16" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding NoteCount}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- Aba 4: Configurações -->
+        <Panel IsVisible="{Binding ShowSettingsStage}">
+          <views:SettingsView DataContext="{Binding Shell.Settings}" />
+        </Panel>
+      </Panel>
+
+      <!-- Barra de Navegação Inferior -->
+      <Border Grid.Row="2"
+              Background="{DynamicResource SidebarBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,1,0,0"
+              Padding="6,4">
+        <Grid ColumnDefinitions="*,*,*,*">
+          <Button Grid.Column="0"
+                  Classes="mobile-tab"
+                  Classes.active="{Binding IsNotesTab}"
+                  Command="{Binding SelectTabCommand}"
+                  CommandParameter="{x:Static vm:MobileNavigationTab.Notes}">
+            <StackPanel Spacing="3" HorizontalAlignment="Center">
+              <controls:IconGlyphControl IconKey="journal-text" IconType="BootstrapIcon" GlyphSize="18" HorizontalAlignment="Center" />
+              <TextBlock Text="Notas" FontSize="11" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="1"
+                  Classes="mobile-tab"
+                  Classes.active="{Binding IsNotebooksTab}"
+                  Command="{Binding SelectTabCommand}"
+                  CommandParameter="{x:Static vm:MobileNavigationTab.Notebooks}">
+            <StackPanel Spacing="3" HorizontalAlignment="Center">
+              <controls:IconGlyphControl IconKey="folder2-open" IconType="BootstrapIcon" GlyphSize="18" HorizontalAlignment="Center" />
+              <TextBlock Text="Cadernos" FontSize="11" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="2"
+                  Classes="mobile-tab"
+                  Classes.active="{Binding IsTagsTab}"
+                  Command="{Binding SelectTabCommand}"
+                  CommandParameter="{x:Static vm:MobileNavigationTab.Tags}">
+            <StackPanel Spacing="3" HorizontalAlignment="Center">
+              <controls:IconGlyphControl IconKey="tags" IconType="BootstrapIcon" GlyphSize="18" HorizontalAlignment="Center" />
+              <TextBlock Text="Tags" FontSize="11" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="3"
+                  Classes="mobile-tab"
+                  Classes.active="{Binding IsSettingsTab}"
+                  Command="{Binding SelectTabCommand}"
+                  CommandParameter="{x:Static vm:MobileNavigationTab.Settings}">
+            <StackPanel Spacing="3" HorizontalAlignment="Center">
+              <controls:IconGlyphControl IconKey="gear" IconType="BootstrapIcon" GlyphSize="18" HorizontalAlignment="Center" />
+              <TextBlock Text="Ajustes" FontSize="11" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- BOTÃO FLUTUANTE (+ Nova nota) -->
+    <Button IsVisible="{Binding ShowFloatingActionButton}"
+            Command="{Binding CreateNoteFromFabCommand}"
+            Width="56"
+            Height="56"
+            CornerRadius="28"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Margin="0,0,18,74"
+            Background="{DynamicResource AccentPrimaryBrush}"
+            Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+            ToolTip.Tip="Nova nota">
+      <controls:IconGlyphControl IconKey="plus-lg" IconType="BootstrapIcon" GlyphSize="22" Foreground="White" />
+    </Button>
+
+    <!-- CAMADA 2: EDITOR EM TELA CHEIA PARA MOBILE -->
+    <Grid IsVisible="{Binding IsEditorScreenOpen}"
+          RowDefinitions="Auto,*"
+          Background="{DynamicResource EditorBackgroundBrush}">
+      <Border Grid.Row="0"
+              Background="{DynamicResource ListPaneBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="10,8">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
+          <Button Grid.Column="0"
+                  Command="{Binding BackToNotesListCommand}"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="8,6">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <controls:IconGlyphControl IconKey="chevron-left" IconType="BootstrapIcon" GlyphSize="16" />
+              <TextBlock Text="Notas" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <TextBlock Grid.Column="1"
+                     Text="{Binding Shell.Editor.AutoSaveStatusText}"
+                     FontSize="11"
+                     Foreground="{DynamicResource TextMutedBrush}"
+                     VerticalAlignment="Center"
+                     HorizontalAlignment="Center" />
+
+          <Button Grid.Column="2"
+                  Command="{Binding ShareActiveNoteCommand}"
+                  ToolTip.Tip="Compartilhar nota"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="8,6">
+            <controls:IconGlyphControl IconKey="arrow-up" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+
+          <Button Grid.Column="3"
+                  Command="{Binding Shell.ToggleFavoriteCommand}"
+                  ToolTip.Tip="Favoritar"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="8,6">
+            <controls:IconGlyphControl IconKey="star" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+
+          <Button Grid.Column="4"
+                  Command="{Binding Shell.Editor.InsertImageCommand}"
+                  ToolTip.Tip="Imagem da galeria"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="8,6">
+            <controls:IconGlyphControl IconKey="image" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+
+          <Button Grid.Column="5"
+                  Command="{Binding Shell.Editor.AttachFileCommand}"
+                  ToolTip.Tip="Anexar arquivo"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="8,6">
+            <controls:IconGlyphControl IconKey="file-earmark-plus" IconType="BootstrapIcon" GlyphSize="15" />
+          </Button>
+        </Grid>
+      </Border>
+
+      <controls:NoteEditorControl Grid.Row="1" DataContext="{Binding Shell.Editor}" />
+    </Grid>
+
+    <!-- Toast Mobile discreto -->
+    <Border IsVisible="{Binding HasMobileToast}"
+            Background="{DynamicResource CardBackgroundBrush}"
+            BorderBrush="{DynamicResource AccentPrimaryBrush}"
+            BorderThickness="1"
+            CornerRadius="20"
+            Padding="14,8"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="16,0,16,84">
+      <TextBlock Text="{Binding MobileToastMessage}"
+                 FontSize="12"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource TextPrimaryBrush}" />
+    </Border>
+  </Grid>
+</UserControl>
