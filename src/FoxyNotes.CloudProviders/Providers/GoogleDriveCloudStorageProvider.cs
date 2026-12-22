@@ -68,8 +68,8 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
         return new CloudAccountStatus(
             ProviderKind,
             true,
-            tokens.AccountEmail,
-            tokens.DisplayName,
+            null,
+            "Drive API v3 (FoxyNotes Files)",
             tokens.ConnectedAt);
     }
 
@@ -138,24 +138,12 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
             null,
             _clock.UtcNow);
 
-        // Validate Drive API access and immediately ensure the 'FoxyNotes Files' workspace folder
-        // BEFORE persisting tokens, so failed permissions never leave half-connected credentials on disk.
+        // Validate Drive v3 API access (drive.file) and immediately ensure the 'FoxyNotes Files' workspace folder
+        // BEFORE persisting tokens. No Google user profile or email metadata is queried or stored.
         try
         {
             using DriveService drive = CreateTransientDriveService(stored.AccessToken);
-            AboutResource.GetRequest aboutReq = drive.About.Get();
-            aboutReq.Fields = "user(displayName,emailAddress)";
-            Google.Apis.Drive.v3.Data.About about = await ExecuteWithRetryAsync(
-                token => aboutReq.ExecuteAsync(token),
-                ct).ConfigureAwait(false);
-
             await EnsureFolderStructureWithServiceAsync(drive, ct).ConfigureAwait(false);
-
-            stored = stored with
-            {
-                AccountEmail = about.User?.EmailAddress,
-                DisplayName = about.User?.DisplayName
-            };
         }
         catch (GoogleApiException ex)
         {
@@ -171,8 +159,8 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
         }
 
         await SaveTokensAsync(stored, ct).ConfigureAwait(false);
-        _logger.LogInformation("Connected Google Drive account and ensured workspace folder '{RootFolder}' successfully.", CloudPathHelper.WorkspaceRootFolder);
-        return new CloudAccountStatus(ProviderKind, true, stored.AccountEmail, stored.DisplayName, stored.ConnectedAt);
+        _logger.LogInformation("Connected Google Drive API v3 (drive.file) and ensured workspace folder '{RootFolder}' without storing account profile data.", CloudPathHelper.WorkspaceRootFolder);
+        return new CloudAccountStatus(ProviderKind, true, null, "Drive API v3 (FoxyNotes Files)", stored.ConnectedAt);
     }
 
     public async Task DisconnectAsync(CancellationToken ct = default)

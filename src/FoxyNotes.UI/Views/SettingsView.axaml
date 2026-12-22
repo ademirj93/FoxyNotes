@@ -104,16 +104,17 @@
         <StackPanel Spacing="14">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" Spacing="2">
-              <TextBlock Text="Conta Google Drive (OAuth 2.0 PKCE)"
+              <TextBlock Text="Google Drive (Drive API v3)"
                          FontSize="16"
                          FontWeight="SemiBold"
                          Foreground="{DynamicResource TextPrimaryBrush}" />
-              <TextBlock Text="Armazena cadernos e anotações na pasta 'FoxyNotes Files' e protege tokens via DPAPI (Windows) / SecretService ou AES-256-GCM (Linux), sem armazenar senhas."
+              <TextBlock Text="Conexão automática com escopo drive.file: nenhum dado da conta Google é armazenado — usado apenas para salvar seus cadernos e notas na pasta 'FoxyNotes Files'."
                          FontSize="12"
                          Foreground="{DynamicResource TextSecondaryBrush}"
                          TextWrapping="Wrap" />
             </StackPanel>
             <Button Grid.Column="1"
+                    IsVisible="{Binding NeedsManualOAuthSetup}"
                     Content="Configurar OAuth"
                     Command="{Binding ToggleOAuthConfigCommand}"
                     Padding="10,6"
@@ -154,13 +155,19 @@
                 </StackPanel>
               </Grid>
 
-              <Button Content="Salvar Credenciais"
-                      Command="{Binding SaveOAuthConfigCommand}"
-                      HorizontalAlignment="Right"
-                      Background="{DynamicResource AccentPrimaryBrush}"
-                      Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
-                      Padding="12,6"
-                      FontSize="12" />
+              <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Importar client_secret.json"
+                        Command="{Binding ImportGoogleClientJsonCommand}"
+                        Padding="12,6"
+                        FontSize="12"
+                        Margin="0,0,8,0" />
+                <Button Content="Salvar Credenciais"
+                        Command="{Binding SaveOAuthConfigCommand}"
+                        Background="{DynamicResource AccentPrimaryBrush}"
+                        Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                        Padding="12,6"
+                        FontSize="12" />
+              </WrapPanel>
             </StackPanel>
           </Border>
 
@@ -193,7 +200,7 @@
                     </StackPanel>
 
                     <Panel Grid.Column="1" VerticalAlignment="Center">
-                      <Button Content="Conectar"
+                      <Button Content="Conectar Google"
                               IsVisible="{Binding !IsConnected}"
                               Command="{Binding ConnectCommand}"
                               CommandParameter="{Binding Provider}"

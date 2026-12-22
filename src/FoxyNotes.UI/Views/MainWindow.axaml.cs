@@ -137,6 +137,21 @@ public partial class MainWindow : Window
             return files.Count == 0 ? null : await files[0].OpenReadAsync();
         };
 
+        viewModel.Settings.RequestOpenOAuthJsonSourceAsync = async () =>
+        {
+            IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Importar credencial OAuth Google Cloud (.json)",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Arquivo JSON OAuth") { Patterns = ["*.json"] }
+                ]
+            });
+
+            return files.Count == 0 ? null : await files[0].OpenReadAsync();
+        };
+
         viewModel.Settings.RequestMigrationStrategyAsync = async inspection =>
         {
             var dialogVm = new CloudMigrationDialogViewModel(inspection);

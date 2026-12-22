@@ -83,10 +83,11 @@ Para executar a aplicação desktop em desenvolvimento:
 dotnet run --project src/FoxyNotes.Desktop
 ```
 
-### Configuração de Atualizações (GitHub Releases) e Provedores em Nuvem
+### Configuração de Atualizações (GitHub Releases) e Google Drive
 
 - **URL oficial de atualização**: pré-configurada por padrão para [`https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json`](https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json).
-- **Credenciais OAuth 2.0 (PKCE)** — cadastre os identificadores em **Configurações → Conta Google Drive** ou via [foxynotes.config.example.json](foxynotes.config.example.json) (`foxynotes.config.json`):
-  - **Google Drive**: app *Desktop* com **Google Drive API** ativada, escopo `https://www.googleapis.com/auth/drive.file`, loopback `http://127.0.0.1` e armazenamento na pasta **`FoxyNotes Files`**.
+- **Conexão Google Drive (API v3, escopo `https://www.googleapis.com/auth/drive.file`)**:
+  - Usa OAuth 2.0 (PKCE + loopback `http://127.0.0.1`) exclusivamente para criar a pasta **`FoxyNotes Files`** e salvar/sincronizar cadernos e anotações, **sem consultar ou armazenar e-mail/perfil ou senha da conta Google**.
+  - Para liberar o login em 1 clique (**"Conectar Google"** sem formulários técnicos na UI), inclua suas credenciais Desktop do Google Cloud em `foxynotes.config.json` (veja [foxynotes.config.example.json](foxynotes.config.example.json)), `client_secret.json` na raiz de saída, ou compile passando `-p:FoxyNotesGoogleClientId="..." -p:FoxyNotesGoogleClientSecret="..."`.
 
 Consulte [docs/distribution.md](docs/distribution.md) para instruções de publicação para Windows, Linux AppImage, Android APK/Play Store e servidor de atualizações.

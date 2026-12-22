@@ -35,6 +35,12 @@ internal sealed class SqliteAppInitializer : IAppInitializer
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
         FoxyNotesDbContext dbContext = scope.ServiceProvider.GetRequiredService<FoxyNotesDbContext>();
 
+        bool isNewDatabase = !File.Exists(_storagePaths.DatabaseFilePath) || new FileInfo(_storagePaths.DatabaseFilePath).Length == 0;
+        if (isNewDatabase)
+        {
+            await dbContext.Database.ExecuteSqlRawAsync("PRAGMA auto_vacuum = INCREMENTAL;", ct).ConfigureAwait(false);
+        }
+
         await dbContext.Database.MigrateAsync(ct).ConfigureAwait(false);
         await ConfigureSqlitePragmasAsync(dbContext, ct).ConfigureAwait(false);
         await VerifyIntegrityAsync(dbContext, ct).ConfigureAwait(false);
@@ -105,6 +111,7 @@ internal sealed class SqliteAppInitializer : IAppInitializer
             PRAGMA temp_store = MEMORY;
             PRAGMA cache_size = -16384;
             PRAGMA busy_timeout = 5000;
+            PRAGMA incremental_vacuum(64);
             """;
         await dbContext.Database.ExecuteSqlRawAsync(pragmas, ct).ConfigureAwait(false);
     }

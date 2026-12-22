@@ -132,6 +132,7 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
         Assert.Contains(manifest.Packages, p => p.Platform == UpdatePlatformKind.Android && p.PackageFormat == UpdatePackageFormat.AndroidApk);
         Assert.Contains(manifest.Packages, p => p.Platform == UpdatePlatformKind.Android && p.PackageFormat == UpdatePackageFormat.GooglePlayStore);
 
+        await _serviceProvider.GetRequiredService<IAppInitializer>().InitializeAsync();
         using IServiceScope scope = _serviceProvider.CreateScope();
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IUpdateService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<ISyncService>());
@@ -184,6 +185,44 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
 
         (AppUpdateOptions fallbackOpts, _) = FoxyNotesDeploymentConfigLoader.Load(Path.Combine(_tempRoot, "missing-dir"));
         Assert.Equal(FoxyNotesDeploymentConfigLoader.OfficialGitHubUpdateManifestUrl, fallbackOpts.DefaultManifestUrl);
+    }
+
+    [Fact]
+    public async Task DeploymentConfigLoader_Should_Parse_GoogleCloud_ClientSecretJson_And_SettingsVm_Should_Hide_Manual_Form()
+    {
+        string cfgDir = Path.Combine(_tempRoot, "google-secret-cfg");
+        Directory.CreateDirectory(cfgDir);
+
+        string googleConsoleJson = """
+        {
+          "installed": {
+            "client_id": "999999-abc.apps.googleusercontent.com",
+            "project_id": "foxynotes-app",
+            "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+            "token_uri": "https://oauth2.googleapis.com/token",
+            "client_secret": "GOCSPX-test-secret-value"
+          }
+        }
+        """;
+        await File.WriteAllTextAsync(Path.Combine(cfgDir, "client_secret_desktop.json"), googleConsoleJson);
+
+        (_, CloudOAuthOptions loadedFromGoogleFile) = FoxyNotesDeploymentConfigLoader.Load(cfgDir);
+        Assert.Equal("999999-abc.apps.googleusercontent.com", loadedFromGoogleFile.GoogleClientId);
+        Assert.Equal("GOCSPX-test-secret-value", loadedFromGoogleFile.GoogleClientSecret);
+
+        await _serviceProvider.GetRequiredService<IAppInitializer>().InitializeAsync();
+        using IServiceScope scope = _serviceProvider.CreateScope();
+        ICloudAccountService cloudSvc = scope.ServiceProvider.GetRequiredService<ICloudAccountService>();
+        await cloudSvc.SaveOAuthConfigurationAsync(loadedFromGoogleFile);
+
+        var settingsVm = new SettingsViewModel(
+            _serviceProvider.GetRequiredService<IServiceScopeFactory>(),
+            new TestThemeManager());
+        await settingsVm.LoadAsync();
+
+        Assert.True(settingsVm.HasConfiguredGoogleOAuth);
+        Assert.False(settingsVm.NeedsManualOAuthSetup);
+        Assert.False(settingsVm.IsOAuthConfigExpanded);
     }
 
     private sealed class RecordingShareService : IShareContentService

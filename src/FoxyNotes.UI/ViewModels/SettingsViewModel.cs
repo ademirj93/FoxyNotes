@@ -57,8 +57,10 @@ public sealed partial class CloudProviderCardViewModel : ViewModelBase
         IsConnected = status.IsConnected;
         IsActiveProvider = isActiveProvider;
         AccountLabel = status.IsConnected
-            ? (string.IsNullOrWhiteSpace(status.AccountEmail) ? "Conta conectada" : status.AccountEmail)
-            : "Não conectado";
+            ? (string.IsNullOrWhiteSpace(status.AccountEmail)
+                ? "Conectado (Drive API v3 • apenas pasta 'FoxyNotes Files')"
+                : status.AccountEmail)
+            : "Desconectado • Escopo drive.file (apenas salva suas notas em 'FoxyNotes Files')";
         ConnectCommand = connectCommand;
         DisconnectCommand = disconnectCommand;
     }
@@ -123,6 +125,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _isCloudError;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsManualOAuthSetup))]
+    private bool _hasConfiguredGoogleOAuth;
 
     [ObservableProperty]
     private bool _isOAuthConfigExpanded;
@@ -206,7 +212,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public Func<Task<Stream?>>? RequestOpenExportDestinationAsync { get; set; }
     public Func<Task<Stream?>>? RequestOpenImportSourceAsync { get; set; }
+    public Func<Task<Stream?>>? RequestOpenOAuthJsonSourceAsync { get; set; }
     public Func<CloudMigrationInspectionDto, Task<CloudMigrationStrategy?>>? RequestMigrationStrategyAsync { get; set; }
+    public bool NeedsManualOAuthSetup => !HasConfiguredGoogleOAuth;
     public Func<Task<bool>>? RequestConflictResolutionAsync { get; set; }
     public Func<AvailableUpdateInfoDto, Task<bool>>? RequestOpenUpdateDialogAsync { get; set; }
 
@@ -320,7 +328,60 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
 
         await SaveOAuthFromInputsAsync(cloudService);
-        CloudStatusMessage = "Client IDs OAuth 2.0 salvos com proteção criptográfica local.";
+        HasConfiguredGoogleOAuth = !string.IsNullOrWhiteSpace(GoogleClientId);
+        IsOAuthConfigExpanded = false;
+        CloudStatusMessage = "Credenciais OAuth 2.0 salvas com proteção criptográfica local. Clique em 'Conectar Google'.";
+    }
+
+    [RelayCommand]
+    private async Task ImportGoogleClientJsonAsync()
+    {
+        if (RequestOpenOAuthJsonSourceAsync is null)
+        {
+            return;
+        }
+
+        IsCloudError = false;
+        CloudStatusMessage = null;
+
+        try
+        {
+            await using Stream? stream = await RequestOpenOAuthJsonSourceAsync();
+            if (stream is null)
+            {
+                return;
+            }
+
+            using var reader = new StreamReader(stream);
+            string json = await reader.ReadToEndAsync();
+            (string? clientId, string? clientSecret) = GoogleOAuthConfigParser.TryParse(json);
+
+            if (string.IsNullOrWhiteSpace(clientId))
+            {
+                IsCloudError = true;
+                CloudStatusMessage = "O arquivo selecionado não contém um 'client_id' OAuth válido do Google Cloud Console.";
+                return;
+            }
+
+            GoogleClientId = clientId;
+            GoogleClientSecret = clientSecret ?? string.Empty;
+
+            await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+            ICloudAccountService? cloudService = scope.ServiceProvider.GetService<ICloudAccountService>();
+            if (cloudService is not null)
+            {
+                await SaveOAuthFromInputsAsync(cloudService);
+                HasConfiguredGoogleOAuth = true;
+                IsOAuthConfigExpanded = false;
+            }
+
+            CloudStatusMessage = "Credenciais Google Cloud importadas com segurança. Agora clique em 'Conectar Google'.";
+        }
+        catch (Exception ex)
+        {
+            IsCloudError = true;
+            CloudStatusMessage = $"Erro ao ler arquivo JSON OAuth: {ex.Message}";
+        }
     }
 
     [RelayCommand]
@@ -354,13 +415,29 @@ public sealed partial class SettingsViewModel : ViewModelBase
             ISyncService? syncService = scope.ServiceProvider.GetService<ISyncService>();
             if (syncService is not null)
             {
-                CloudStatusMessage = "Inspecionando pasta do FoxyNotes na nuvem...";
+                CloudStatusMessage = "Verificando pasta 'FoxyNotes Files' no Google Drive...";
                 CloudMigrationInspectionDto inspection = await syncService.InspectMigrationNeedAsync(provider);
-                CloudMigrationStrategy? chosenStrategy = RequestMigrationStrategyAsync is not null
-                    ? await RequestMigrationStrategyAsync(inspection)
-                    : (inspection.HasRemoteWorkspace
-                        ? CloudMigrationStrategy.MergeLocalAndRemote
-                        : CloudMigrationStrategy.MigrateLocalToEmptyCloud);
+
+                CloudMigrationStrategy? chosenStrategy;
+                if (!inspection.HasRemoteWorkspace)
+                {
+                    // Conta sem pasta prévia do FoxyNotes -> envia cadernos/notas automaticamente sem diálogos extras.
+                    chosenStrategy = CloudMigrationStrategy.MigrateLocalToEmptyCloud;
+                }
+                else if (inspection.LocalNotesCount == 0 &&
+                         inspection.LocalTagsCount == 0 &&
+                         inspection.LocalAttachmentsCount == 0 &&
+                         inspection.LocalNotebooksCount <= 1)
+                {
+                    // Dispositivo limpo conectando à nuvem existente -> restaura automaticamente da pasta 'FoxyNotes Files'.
+                    chosenStrategy = CloudMigrationStrategy.ReplaceLocalWithCloud;
+                }
+                else
+                {
+                    chosenStrategy = RequestMigrationStrategyAsync is not null
+                        ? await RequestMigrationStrategyAsync(inspection)
+                        : CloudMigrationStrategy.MergeLocalAndRemote;
+                }
 
                 if (chosenStrategy is null)
                 {
@@ -372,11 +449,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     return;
                 }
 
-                CloudStatusMessage = "Sincronizando cadernos e anotações com a nuvem...";
+                CloudStatusMessage = "Sincronizando cadernos e anotações em 'FoxyNotes Files'...";
                 SyncExecutionResultDto syncResult = await syncService.MigrateOrConnectWorkspaceAsync(provider, chosenStrategy.Value);
                 IsSyncOperationError = !syncResult.Succeeded;
                 SyncOperationMessage = syncResult.SummaryMessage;
                 DataImported?.Invoke();
+                await syncService.SetAutoSyncEnabledAsync(true);
                 syncService.StartBackgroundLoop();
             }
 
@@ -384,10 +462,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             await RefreshSyncStateInternalAsync(scope.ServiceProvider);
             CloudConnectionChanged?.Invoke();
 
-            string folderNote = provider == CloudProviderKind.GoogleDrive
-                ? " Pasta 'FoxyNotes Files' configurada."
-                : string.Empty;
-            CloudStatusMessage = $"Conta {provider} conectada ({status.AccountEmail ?? "autenticada"}).{folderNote}";
+            CloudStatusMessage = "Google Drive conectado! Pasta 'FoxyNotes Files' criada e sincronização ativa.";
         }
         catch (DomainException ex)
         {
@@ -615,6 +690,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _loadedOAuthOptions = oauth;
         GoogleClientId = oauth.GoogleClientId ?? string.Empty;
         GoogleClientSecret = oauth.GoogleClientSecret ?? string.Empty;
+        HasConfiguredGoogleOAuth = !string.IsNullOrWhiteSpace(oauth.GoogleClientId);
+        if (HasConfiguredGoogleOAuth)
+        {
+            IsOAuthConfigExpanded = false;
+        }
 
         CloudProviders.Clear();
         foreach (CloudAccountStatus status in statuses)
@@ -629,7 +709,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         CloudAccountStatus? activeStatus = statuses.FirstOrDefault(s => s.Provider == active && s.IsConnected);
         HasConnectedCloudAccount = activeStatus is not null;
         StorageModeDescription = activeStatus is not null
-            ? $"Armazenamento local SQLite + Conta {activeStatus.Provider} conectada ({activeStatus.AccountEmail ?? "autenticada"})"
+            ? "Banco SQLite local + Google Drive (Drive API v3 • somente salvar em 'FoxyNotes Files')"
             : "Banco SQLite local (sem conta em nuvem conectada)";
     }
 

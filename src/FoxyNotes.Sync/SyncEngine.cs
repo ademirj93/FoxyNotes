@@ -633,10 +633,10 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
 
                 if (hasOutgoingChanges)
                 {
-                    // Phase 2: Upload changed notebook and note shards inside FoxyNotes Files/notebooks and notes.
+                    // Phase 2: Upload compact notebook and note shards inside FoxyNotes Files/notebooks and notes.
                     foreach (RemoteNotebookDto nbShard in plan.NotebookShardsToUpload)
                     {
-                        byte[] nbBytes = SyncJson.SerializePrettyUtf8(nbShard);
+                        byte[] nbBytes = SyncJson.SerializeUtf8(nbShard);
                         await using var ms = new MemoryStream(nbBytes, writable: false);
                         await provider.UploadFileAsync(
                             RemoteSyncPaths.NotebookShardPath(nbShard.Id),
@@ -648,7 +648,7 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
 
                     foreach (RemoteNotePayload shard in plan.NoteShardsToUpload)
                     {
-                        byte[] shardBytes = SyncJson.SerializePrettyUtf8(shard);
+                        byte[] shardBytes = SyncJson.SerializeUtf8(shard);
                         await using var ms = new MemoryStream(shardBytes, writable: false);
                         await provider.UploadFileAsync(
                             RemoteSyncPaths.NoteShardPath(shard.Id),

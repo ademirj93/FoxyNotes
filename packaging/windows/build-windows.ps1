@@ -60,6 +60,14 @@ if ($SingleFile) {
     $PublishArgs += @("-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true")
 }
 
+if ($GoogleClientId) {
+    $PublishArgs += "-p:FoxyNotesGoogleClientId=$GoogleClientId"
+}
+
+if ($GoogleClientSecret) {
+    $PublishArgs += "-p:FoxyNotesGoogleClientSecret=$GoogleClientSecret"
+}
+
 & $DotnetCmd @PublishArgs
 if ($LASTEXITCODE -ne 0) { throw "Falha no publish para $RuntimeIdentifier." }
 

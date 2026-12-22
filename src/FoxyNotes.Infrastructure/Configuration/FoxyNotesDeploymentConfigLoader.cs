@@ -11,6 +11,7 @@ public static class FoxyNotesDeploymentConfigLoader
         "https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json";
 
     private const string ConfigFileName = "foxynotes.config.json";
+    private const string GoogleClientSecretFileName = "client_secret.json";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -19,7 +20,9 @@ public static class FoxyNotesDeploymentConfigLoader
 
     public static (AppUpdateOptions UpdateOptions, CloudOAuthOptions OAuthOptions) Load(string? baseDirectory = null)
     {
-        DeploymentFileModel? fileConfig = TryLoadFromDisk(baseDirectory ?? AppContext.BaseDirectory);
+        string effectiveBaseDir = baseDirectory ?? AppContext.BaseDirectory;
+        DeploymentFileModel? fileConfig = TryLoadFromDisk(effectiveBaseDir);
+        (string? googleSecretFileId, string? googleSecretFileSecret) = TryLoadGoogleClientSecretFile(effectiveBaseDir);
         Dictionary<string, string> meta = ReadEntryAssemblyMetadata();
 
         var updateOptions = new AppUpdateOptions
@@ -34,14 +37,19 @@ public static class FoxyNotesDeploymentConfigLoader
         {
             GoogleClientId = FirstNonEmpty(
                 fileConfig?.OAuth?.GoogleClientId,
+                googleSecretFileId,
                 meta.GetValueOrDefault("FoxyNotes.GoogleClientId")),
             GoogleClientSecret = FirstNonEmpty(
                 fileConfig?.OAuth?.GoogleClientSecret,
+                googleSecretFileSecret,
                 meta.GetValueOrDefault("FoxyNotes.GoogleClientSecret"))
         };
 
         return (updateOptions, oauthOptions);
     }
+
+    public static (string? ClientId, string? ClientSecret) TryParseGoogleOAuthJson(string? json) =>
+        GoogleOAuthConfigParser.TryParse(json);
 
     private static DeploymentFileModel? TryLoadFromDisk(string baseDir)
     {
@@ -54,11 +62,50 @@ public static class FoxyNotesDeploymentConfigLoader
             }
 
             string json = File.ReadAllText(fullPath);
-            return JsonSerializer.Deserialize<DeploymentFileModel>(json, JsonOptions);
+            DeploymentFileModel? parsed = JsonSerializer.Deserialize<DeploymentFileModel>(json, JsonOptions);
+            if (!string.IsNullOrWhiteSpace(parsed?.OAuth?.GoogleClientId))
+            {
+                return parsed;
+            }
+
+            (string? clientId, string? clientSecret) = GoogleOAuthConfigParser.TryParse(json);
+            if (!string.IsNullOrWhiteSpace(clientId))
+            {
+                return new DeploymentFileModel
+                {
+                    UpdateManifestUrl = parsed?.UpdateManifestUrl,
+                    OAuth = new OAuthSectionModel
+                    {
+                        GoogleClientId = clientId,
+                        GoogleClientSecret = clientSecret
+                    }
+                };
+            }
+
+            return parsed;
         }
         catch
         {
             return null;
+        }
+    }
+
+    private static (string? ClientId, string? ClientSecret) TryLoadGoogleClientSecretFile(string baseDir)
+    {
+        try
+        {
+            string direct = Path.Combine(baseDir, GoogleClientSecretFileName);
+            if (File.Exists(direct))
+            {
+                return GoogleOAuthConfigParser.TryParse(File.ReadAllText(direct));
+            }
+
+            string? wildcard = Directory.EnumerateFiles(baseDir, "client_secret*.json").FirstOrDefault();
+            return wildcard is not null ? GoogleOAuthConfigParser.TryParse(File.ReadAllText(wildcard)) : (null, null);
+        }
+        catch
+        {
+            return (null, null);
         }
     }
 
