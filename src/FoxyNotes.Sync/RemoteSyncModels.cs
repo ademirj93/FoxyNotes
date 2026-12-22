@@ -12,7 +12,10 @@ internal static class RemoteSyncPaths
 {
     public const string ManifestPath = "sync/manifest.json";
     public const string CatalogPath = "database/notes-data.json";
+    public const string NotebooksDirectory = "notebooks";
     public const string NotesDirectory = "notes";
+
+    public static string NotebookShardPath(Guid notebookId) => $"notebooks/{notebookId:D}.json";
 
     public static string NoteShardPath(Guid noteId) => $"notes/{noteId:D}.json";
 
@@ -33,8 +36,20 @@ internal static class SyncJson
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
 
+    public static readonly JsonSerializerOptions PrettyOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+    };
+
     public static byte[] SerializeUtf8<T>(T value) =>
         JsonSerializer.SerializeToUtf8Bytes(value, Options);
+
+    public static byte[] SerializePrettyUtf8<T>(T value) =>
+        JsonSerializer.SerializeToUtf8Bytes(value, PrettyOptions);
 
     public static string SerializeString<T>(T value) =>
         JsonSerializer.Serialize(value, Options);

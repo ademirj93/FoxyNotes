@@ -21,6 +21,7 @@ internal sealed record DownloadedRemoteSnapshot(
 
 internal sealed record OutgoingSyncPlan(
     List<Attachment> AttachmentsToUpload,
+    List<RemoteNotebookDto> NotebookShardsToUpload,
     List<RemoteNotePayload> NoteShardsToUpload,
     Dictionary<string, RemoteNoteIndexEntry> OutgoingNoteIndex,
     RemoteCatalogData OutgoingCatalog,
@@ -366,7 +367,8 @@ internal sealed class SyncWorkspaceApplier
         string deviceId,
         bool isInitialMerge,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlySet<string>? existingRemoteNotebookFileNames = null)
     {
         RemoteCatalogData remoteCatalog = snapshot.Catalog
             ?? new RemoteCatalogData(1, now, deviceId, [], [], [], []);
@@ -438,6 +440,7 @@ internal sealed class SyncWorkspaceApplier
         Dictionary<Guid, Notebook> localNbMap = localNotebooks.ToDictionary(x => x.Id);
         Dictionary<Guid, RemoteNotebookDto> remoteNbMap = remoteCatalog.Notebooks.ToDictionary(x => x.Id);
         var outgoingNotebooks = new List<RemoteNotebookDto>();
+        var notebookShardsToUpload = new List<RemoteNotebookDto>();
 
         foreach (RemoteNotebookDto rnb in remoteCatalog.Notebooks)
         {
@@ -449,6 +452,11 @@ internal sealed class SyncWorkspaceApplier
                 dbContext.Notebooks.Add(created);
                 localNbMap[created.Id] = created;
                 outgoingNotebooks.Add(rnb);
+                if (existingRemoteNotebookFileNames is not null &&
+                    !existingRemoteNotebookFileNames.Contains($"{rnb.Id:D}.json"))
+                {
+                    notebookShardsToUpload.Add(rnb);
+                }
                 if (!created.IsDeleted)
                 {
                     downloadedNotebooks++;
@@ -467,6 +475,11 @@ internal sealed class SyncWorkspaceApplier
                     lnb.MarkSynced(Math.Max(lnb.LastSyncedVersion, rnb.Version), localHash);
                 }
                 outgoingNotebooks.Add(rnb);
+                if (existingRemoteNotebookFileNames is not null &&
+                    !existingRemoteNotebookFileNames.Contains($"{rnb.Id:D}.json"))
+                {
+                    notebookShardsToUpload.Add(rnb);
+                }
             }
             else if (hasConflict)
             {
@@ -479,6 +492,11 @@ internal sealed class SyncWorkspaceApplier
                     rnb.Name, rnb.Description, rnb.IconKey, rnb.IconType, rnb.ColorHex,
                     rnb.IsArchived, rnb.IsDefault, rnb.CreatedAt, rnb.UpdatedAt, rnb.DeletedAt, rnb.Version);
                 outgoingNotebooks.Add(rnb);
+                if (existingRemoteNotebookFileNames is not null &&
+                    !existingRemoteNotebookFileNames.Contains($"{rnb.Id:D}.json"))
+                {
+                    notebookShardsToUpload.Add(rnb);
+                }
                 if (!lnb.IsDeleted)
                 {
                     downloadedNotebooks++;
@@ -487,7 +505,9 @@ internal sealed class SyncWorkspaceApplier
             else if (lnb.LastSyncedVersion > 0 && rnb.Version == lnb.LastSyncedVersion)
             {
                 long nextVer = Math.Max(lnb.Version, rnb.Version + 1);
-                outgoingNotebooks.Add(RemoteNotebookDto.FromEntity(lnb, nextVer));
+                RemoteNotebookDto updatedDto = RemoteNotebookDto.FromEntity(lnb, nextVer);
+                outgoingNotebooks.Add(updatedDto);
+                notebookShardsToUpload.Add(updatedDto);
                 toMarkSynced.Add(lnb);
                 targetVersions[lnb.Id] = nextVer;
             }
@@ -519,7 +539,9 @@ internal sealed class SyncWorkspaceApplier
             }
 
             long nextVer = Math.Max(1, lnb.Version);
-            outgoingNotebooks.Add(RemoteNotebookDto.FromEntity(lnb, nextVer));
+            RemoteNotebookDto newDto = RemoteNotebookDto.FromEntity(lnb, nextVer);
+            outgoingNotebooks.Add(newDto);
+            notebookShardsToUpload.Add(newDto);
             toMarkSynced.Add(lnb);
             targetVersions[lnb.Id] = nextVer;
         }
@@ -1072,6 +1094,7 @@ internal sealed class SyncWorkspaceApplier
 
         return new OutgoingSyncPlan(
             attachmentsToUpload,
+            notebookShardsToUpload,
             shardsToUpload,
             outgoingNoteIndex,
             outgoingCatalog,

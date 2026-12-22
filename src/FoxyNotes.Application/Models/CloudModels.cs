@@ -3,9 +3,7 @@ namespace FoxyNotes.Application.Models;
 public enum CloudProviderKind
 {
     None = 0,
-    GoogleDrive = 1,
-    Dropbox = 2,
-    OneDrive = 3
+    GoogleDrive = 1
 }
 
 public sealed record CloudAccountStatus(
@@ -32,6 +30,4 @@ public sealed class CloudOAuthOptions
 {
     public string? GoogleClientId { get; set; }
     public string? GoogleClientSecret { get; set; }
-    public string? DropboxAppKey { get; set; }
-    public string? OneDriveClientId { get; set; }
 }

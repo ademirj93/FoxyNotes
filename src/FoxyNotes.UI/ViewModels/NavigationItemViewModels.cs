@@ -130,37 +130,80 @@ public sealed partial class NoteListItemViewModel : ViewModelBase
     public NoteListItemViewModel(NoteSummaryDto dto, ICommand selectCommand)
     {
         Id = dto.Id;
-        NotebookId = dto.NotebookId;
-        NotebookName = dto.NotebookName;
-        NotebookColorHex = dto.NotebookColorHex;
-        DisplayTitle = string.IsNullOrWhiteSpace(dto.Title) ? "Sem título" : dto.Title;
-        PlainTextPreview = string.IsNullOrWhiteSpace(dto.PlainTextPreview) ? "Nota sem conteúdo" : dto.PlainTextPreview;
-        IconKey = dto.IconKey;
-        IconType = dto.IconType;
-        IsFavorite = dto.IsFavorite;
-        IsArchived = dto.IsArchived;
-        IsPinned = dto.IsPinned;
-        UpdatedAt = dto.UpdatedAt;
-        Tags = dto.Tags;
+        _notebookId = dto.NotebookId;
+        _notebookName = dto.NotebookName;
+        _notebookColorHex = dto.NotebookColorHex;
+        _displayTitle = string.IsNullOrWhiteSpace(dto.Title) ? "Sem título" : dto.Title;
+        _plainTextPreview = string.IsNullOrWhiteSpace(dto.PlainTextPreview) ? "Nota sem conteúdo" : dto.PlainTextPreview;
+        _iconKey = dto.IconKey;
+        _iconType = dto.IconType;
+        _isFavorite = dto.IsFavorite;
+        _isArchived = dto.IsArchived;
+        _isPinned = dto.IsPinned;
+        _updatedAt = dto.UpdatedAt;
+        _tags = dto.Tags;
         SelectCommand = selectCommand;
     }
 
     public Guid Id { get; }
-    public Guid NotebookId { get; }
-    public string NotebookName { get; }
-    public string NotebookColorHex { get; }
-    public string DisplayTitle { get; }
-    public string PlainTextPreview { get; }
-    public string IconKey { get; }
-    public IconType IconType { get; }
-    public bool IsFavorite { get; }
-    public bool IsArchived { get; }
-    public bool IsPinned { get; }
-    public DateTimeOffset UpdatedAt { get; }
-    public IReadOnlyList<TagSummaryDto> Tags { get; }
-    public bool HasTags => Tags.Count > 0;
     public ICommand SelectCommand { get; }
 
     [ObservableProperty]
+    private Guid _notebookId;
+
+    [ObservableProperty]
+    private string _notebookName;
+
+    [ObservableProperty]
+    private string _notebookColorHex;
+
+    [ObservableProperty]
+    private string _displayTitle;
+
+    [ObservableProperty]
+    private string _plainTextPreview;
+
+    [ObservableProperty]
+    private string _iconKey;
+
+    [ObservableProperty]
+    private IconType _iconType;
+
+    [ObservableProperty]
+    private bool _isFavorite;
+
+    [ObservableProperty]
+    private bool _isArchived;
+
+    [ObservableProperty]
+    private bool _isPinned;
+
+    [ObservableProperty]
+    private DateTimeOffset _updatedAt;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTags))]
+    private IReadOnlyList<TagSummaryDto> _tags;
+
+    public bool HasTags => Tags.Count > 0;
+
+    [ObservableProperty]
     private bool _isSelected;
+
+    public void UpdateFromDetail(NoteDetailDto detail)
+    {
+        NotebookId = detail.NotebookId;
+        NotebookName = detail.NotebookName;
+        NotebookColorHex = detail.NotebookColorHex;
+        DisplayTitle = string.IsNullOrWhiteSpace(detail.Title) ? "Sem título" : detail.Title;
+        string preview = detail.Document.ToPreviewText();
+        PlainTextPreview = string.IsNullOrWhiteSpace(preview) ? "Nota sem conteúdo" : preview;
+        IconKey = detail.IconKey;
+        IconType = detail.IconType;
+        IsFavorite = detail.IsFavorite;
+        IsArchived = detail.IsArchived;
+        IsPinned = detail.IsPinned;
+        UpdatedAt = detail.UpdatedAt;
+        Tags = detail.Tags;
+    }
 }

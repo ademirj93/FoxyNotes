@@ -208,7 +208,7 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:NoteBlockViewModel">
               <Border Margin="0,2"
-                      PointerPressed="OnBlockContainerPointerPressed">
+                      Background="Transparent">
                 <Panel>
                   <!-- Separador Horizontal -->
                   <Border IsVisible="{Binding IsDivider}"
@@ -394,7 +394,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <Border Height="140" Background="Transparent" />
+        <Border x:Name="TrailingCanvasSpacer" Height="140" Background="Transparent" />
       </StackPanel>
     </ScrollViewer>
   </Grid>

@@ -52,8 +52,6 @@ public sealed partial class CloudProviderCardViewModel : ViewModelBase
         DisplayName = status.Provider switch
         {
             CloudProviderKind.GoogleDrive => "Google Drive",
-            CloudProviderKind.Dropbox => "Dropbox",
-            CloudProviderKind.OneDrive => "Microsoft OneDrive",
             _ => status.Provider.ToString()
         };
         IsConnected = status.IsConnected;
@@ -78,6 +76,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IThemeManager _themeManager;
+    private CloudOAuthOptions _loadedOAuthOptions = new();
     private bool _isLoading;
 
     public SettingsViewModel(IServiceScopeFactory scopeFactory, IThemeManager themeManager)
@@ -135,12 +134,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private string _googleClientSecret = string.Empty;
 
     [ObservableProperty]
-    private string _dropboxAppKey = string.Empty;
-
-    [ObservableProperty]
-    private string _oneDriveClientId = string.Empty;
-
-    [ObservableProperty]
     private bool _isAutoSyncEnabled = true;
 
     [ObservableProperty]
@@ -173,12 +166,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private bool _isAutoCheckUpdatesEnabled = true;
-
-    [ObservableProperty]
-    private string _updateManifestUrl = string.Empty;
-
-    [ObservableProperty]
-    private bool _isUpdateConfigExpanded;
 
     [ObservableProperty]
     private bool _isUpdateBusy;
@@ -332,14 +319,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             return;
         }
 
-        await cloudService.SaveOAuthConfigurationAsync(new CloudOAuthOptions
-        {
-            GoogleClientId = GoogleClientId,
-            GoogleClientSecret = GoogleClientSecret,
-            DropboxAppKey = DropboxAppKey,
-            OneDriveClientId = OneDriveClientId
-        });
-
+        await SaveOAuthFromInputsAsync(cloudService);
         CloudStatusMessage = "Client IDs OAuth 2.0 salvos com proteção criptográfica local.";
     }
 
@@ -364,12 +344,17 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
+            if (HasUnsavedOAuthChanges())
+            {
+                await SaveOAuthFromInputsAsync(cloudService);
+            }
+
             CloudAccountStatus status = await cloudService.ConnectAsync(provider);
 
             ISyncService? syncService = scope.ServiceProvider.GetService<ISyncService>();
             if (syncService is not null)
             {
-                CloudStatusMessage = "Inspecionando estrutura do FoxyNotes na nuvem...";
+                CloudStatusMessage = "Inspecionando pasta do FoxyNotes na nuvem...";
                 CloudMigrationInspectionDto inspection = await syncService.InspectMigrationNeedAsync(provider);
                 CloudMigrationStrategy? chosenStrategy = RequestMigrationStrategyAsync is not null
                     ? await RequestMigrationStrategyAsync(inspection)
@@ -387,7 +372,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     return;
                 }
 
-                CloudStatusMessage = "Sincronizando dados iniciais com a nuvem...";
+                CloudStatusMessage = "Sincronizando cadernos e anotações com a nuvem...";
                 SyncExecutionResultDto syncResult = await syncService.MigrateOrConnectWorkspaceAsync(provider, chosenStrategy.Value);
                 IsSyncOperationError = !syncResult.Succeeded;
                 SyncOperationMessage = syncResult.SummaryMessage;
@@ -399,12 +384,21 @@ public sealed partial class SettingsViewModel : ViewModelBase
             await RefreshSyncStateInternalAsync(scope.ServiceProvider);
             CloudConnectionChanged?.Invoke();
 
-            CloudStatusMessage = $"Conta {provider} conectada ({status.AccountEmail ?? "autenticada"}).";
+            string folderNote = provider == CloudProviderKind.GoogleDrive
+                ? " Pasta 'FoxyNotes Files' configurada."
+                : string.Empty;
+            CloudStatusMessage = $"Conta {provider} conectada ({status.AccountEmail ?? "autenticada"}).{folderNote}";
         }
         catch (DomainException ex)
         {
             IsCloudError = true;
             CloudStatusMessage = ex.Message;
+            if (ex.Message.Contains("Client ID", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("Client Secret", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("Google Cloud", StringComparison.OrdinalIgnoreCase))
+            {
+                IsOAuthConfigExpanded = true;
+            }
         }
         catch (Exception ex)
         {
@@ -415,6 +409,22 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             IsCloudBusy = false;
         }
+    }
+
+    private bool HasUnsavedOAuthChanges() =>
+        !string.Equals((GoogleClientId ?? string.Empty).Trim(), (_loadedOAuthOptions.GoogleClientId ?? string.Empty).Trim(), StringComparison.Ordinal) ||
+        !string.Equals((GoogleClientSecret ?? string.Empty).Trim(), (_loadedOAuthOptions.GoogleClientSecret ?? string.Empty).Trim(), StringComparison.Ordinal);
+
+    private async Task SaveOAuthFromInputsAsync(ICloudAccountService cloudService)
+    {
+        var updated = new CloudOAuthOptions
+        {
+            GoogleClientId = (GoogleClientId ?? string.Empty).Trim(),
+            GoogleClientSecret = (GoogleClientSecret ?? string.Empty).Trim()
+        };
+
+        await cloudService.SaveOAuthConfigurationAsync(updated);
+        _loadedOAuthOptions = updated;
     }
 
     [RelayCommand]
@@ -602,10 +612,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IReadOnlyList<CloudAccountStatus> statuses = await cloudService.GetAllStatusesAsync(ct);
         CloudOAuthOptions oauth = await cloudService.GetOAuthConfigurationAsync(ct);
 
+        _loadedOAuthOptions = oauth;
         GoogleClientId = oauth.GoogleClientId ?? string.Empty;
         GoogleClientSecret = oauth.GoogleClientSecret ?? string.Empty;
-        DropboxAppKey = oauth.DropboxAppKey ?? string.Empty;
-        OneDriveClientId = oauth.OneDriveClientId ?? string.Empty;
 
         CloudProviders.Clear();
         foreach (CloudAccountStatus status in statuses)
@@ -762,35 +771,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ToggleUpdateConfig() => IsUpdateConfigExpanded = !IsUpdateConfigExpanded;
-
-    [RelayCommand]
-    private async Task SaveUpdateUrlAsync()
-    {
-        IsUpdateError = false;
-        UpdateStatusMessage = null;
-        try
-        {
-            await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
-            IUpdateService? updateService = scope.ServiceProvider.GetService<IUpdateService>();
-            if (updateService is null)
-            {
-                return;
-            }
-
-            await updateService.SetManifestUrlAsync(UpdateManifestUrl);
-            UpdateStatusMessage = string.IsNullOrWhiteSpace(UpdateManifestUrl)
-                ? "URL do servidor de versões removida."
-                : "URL HTTPS do servidor de versões salva com segurança.";
-        }
-        catch (DomainException ex)
-        {
-            IsUpdateError = true;
-            UpdateStatusMessage = ex.Message;
-        }
-    }
-
-    [RelayCommand]
     private async Task CheckForUpdatesAsync()
     {
         if (IsUpdateBusy)
@@ -812,7 +792,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
-            await updateService.SetManifestUrlAsync(UpdateManifestUrl);
             UpdateCheckResultDto result = await updateService.CheckForUpdatesAsync();
 
             AppVersion = result.InstalledVersion;
@@ -871,7 +850,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
 
         AppVersion = updateService.GetInstalledVersion();
-        UpdateManifestUrl = await updateService.GetManifestUrlAsync(ct) ?? string.Empty;
         IsAutoCheckUpdatesEnabled = await updateService.GetAutoCheckEnabledAsync(ct);
     }
 

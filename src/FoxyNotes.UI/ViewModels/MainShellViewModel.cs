@@ -135,6 +135,10 @@ public sealed partial class MainShellViewModel : ViewModelBase
     public bool IsDetailedView => ViewMode == NotesViewMode.DetailedList;
     public bool IsCardGridView => ViewMode == NotesViewMode.CardGrid;
 
+    public ObservableCollection<NoteListItemViewModel>? CompactNotes => IsCompactView ? Notes : null;
+    public ObservableCollection<NoteListItemViewModel>? DetailedNotes => IsDetailedView ? Notes : null;
+    public ObservableCollection<NoteListItemViewModel>? CardGridNotes => IsCardGridView ? Notes : null;
+
     public bool IsAllSectionActive => !IsSettingsOpen && ActiveSection == NoteSectionFilter.All;
     public bool IsFavoritesSectionActive => !IsSettingsOpen && ActiveSection == NoteSectionFilter.Favorites;
     public bool IsRecentSectionActive => !IsSettingsOpen && ActiveSection == NoteSectionFilter.Recent;
@@ -247,6 +251,9 @@ public sealed partial class MainShellViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsCompactView));
         OnPropertyChanged(nameof(IsDetailedView));
         OnPropertyChanged(nameof(IsCardGridView));
+        OnPropertyChanged(nameof(CompactNotes));
+        OnPropertyChanged(nameof(DetailedNotes));
+        OnPropertyChanged(nameof(CardGridNotes));
     }
 
     partial void OnShowArchivedNotebooksChanged(bool value)
@@ -580,6 +587,7 @@ public sealed partial class MainShellViewModel : ViewModelBase
         await RefreshSidebarAndCountsAsync();
         await LoadNotesAsync();
         await SelectNoteByIdAsync(created.Id);
+        Editor.FocusFirstEditableBlock();
         NotifyLocalChangeForSync();
     }
 
@@ -1042,16 +1050,21 @@ public sealed partial class MainShellViewModel : ViewModelBase
         CancellationToken token = _autoSaveCts.Token;
 
         Guid noteId = SelectedNoteId.Value;
-        string titleSnapshot = Editor.Title;
-        NoteDocument docSnapshot = Editor.BuildDocument();
 
         _ = Task.Run(async () =>
         {
             try
             {
                 await Task.Delay(450, token);
-                await _dispatcher.InvokeAsync(
-                    () => SaveSelectedNoteAsync(noteId, titleSnapshot, docSnapshot));
+                await _dispatcher.InvokeAsync(() =>
+                {
+                    if (!SelectedNoteId.HasValue || SelectedNoteId.Value != noteId)
+                    {
+                        return Task.CompletedTask;
+                    }
+
+                    return SaveSelectedNoteAsync(noteId, Editor.Title, Editor.BuildDocument());
+                });
             }
             catch (OperationCanceledException)
             {
@@ -1078,7 +1091,7 @@ public sealed partial class MainShellViewModel : ViewModelBase
                 Editor.AutoSaveStatusText = "Salvo automaticamente";
             }
 
-            await LoadNotesAsync();
+            UpdateNoteItemInList(updated);
             NotifyLocalChangeForSync();
         }
         catch (Exception ex)
@@ -1102,14 +1115,55 @@ public sealed partial class MainShellViewModel : ViewModelBase
                 _hasUnsavedChanges = false;
             }
 
-            await RefreshSidebarAndCountsAsync();
-            await LoadNotesAsync();
+            if (!string.IsNullOrWhiteSpace(SearchQuery))
+            {
+                await LoadNotesAsync();
+            }
+            else
+            {
+                UpdateNoteItemInList(updated);
+            }
+
             NotifyLocalChangeForSync();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Auto-save failed for note {NoteId}.", noteId);
             Editor.AutoSaveStatusText = "Erro ao salvar";
+        }
+    }
+
+    private void UpdateNoteItemInList(NoteDetailDto updated)
+    {
+        int currentIndex = -1;
+        for (int i = 0; i < Notes.Count; i++)
+        {
+            if (Notes[i].Id == updated.Id)
+            {
+                currentIndex = i;
+                break;
+            }
+        }
+
+        if (currentIndex < 0)
+        {
+            return;
+        }
+
+        Notes[currentIndex].UpdateFromDetail(updated);
+
+        int targetIndex = 0;
+        if (ActiveSection != NoteSectionFilter.Recent && !updated.IsPinned)
+        {
+            while (targetIndex < Notes.Count && Notes[targetIndex].IsPinned && Notes[targetIndex].Id != updated.Id)
+            {
+                targetIndex++;
+            }
+        }
+
+        if (currentIndex != targetIndex && targetIndex < Notes.Count)
+        {
+            Notes.Move(currentIndex, targetIndex);
         }
     }
 

@@ -11,6 +11,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 {
     private bool _suppressShortcuts;
     private bool _suppressNotifications;
+    private bool _runsDirty;
 
     public NoteBlockViewModel(
         NoteBlock block,
@@ -200,6 +201,14 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         }
     }
 
+    partial void OnIsEditingChanged(bool value)
+    {
+        if (!value)
+        {
+            SyncRunsIfDirty();
+        }
+    }
+
     partial void OnRawMarkupTextChanged(string value)
     {
         if (!_suppressShortcuts && BlockType == NoteBlockType.Paragraph && TryApplyMarkdownPrefixShortcut(value))
@@ -207,12 +216,31 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        Runs = InlineMarkupParser.Parse(value);
+        if (IsEditing)
+        {
+            _runsDirty = true;
+        }
+        else
+        {
+            Runs = InlineMarkupParser.Parse(value);
+            _runsDirty = false;
+        }
 
         if (!_suppressNotifications)
         {
             ContentChanged?.Invoke();
         }
+    }
+
+    public void SyncRunsIfDirty()
+    {
+        if (!_runsDirty)
+        {
+            return;
+        }
+
+        Runs = InlineMarkupParser.Parse(RawMarkupText ?? string.Empty);
+        _runsDirty = false;
     }
 
     public void SetRawTextWithoutShortcut(string value)
@@ -241,13 +269,17 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public NoteBlock ToDomainBlock() => BlockType switch
+    public NoteBlock ToDomainBlock()
     {
-        NoteBlockType.Divider => new NoteBlock(Id, NoteBlockType.Divider, []),
-        NoteBlockType.Image => new NoteBlock(Id, NoteBlockType.Image, [], AttachmentId: AttachmentId, Caption: Caption),
-        NoteBlockType.Attachment => new NoteBlock(Id, NoteBlockType.Attachment, [], AttachmentId: AttachmentId, Caption: Caption ?? AttachmentFileName),
-        _ => new NoteBlock(Id, BlockType, Runs, IsChecked: IsChecked, Language: Language)
-    };
+        SyncRunsIfDirty();
+        return BlockType switch
+        {
+            NoteBlockType.Divider => new NoteBlock(Id, NoteBlockType.Divider, []),
+            NoteBlockType.Image => new NoteBlock(Id, NoteBlockType.Image, [], AttachmentId: AttachmentId, Caption: Caption),
+            NoteBlockType.Attachment => new NoteBlock(Id, NoteBlockType.Attachment, [], AttachmentId: AttachmentId, Caption: Caption ?? AttachmentFileName),
+            _ => new NoteBlock(Id, BlockType, Runs, IsChecked: IsChecked, Language: Language)
+        };
+    }
 
     private bool TryApplyMarkdownPrefixShortcut(string value)
     {

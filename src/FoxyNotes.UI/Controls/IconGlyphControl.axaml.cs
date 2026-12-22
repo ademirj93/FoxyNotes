@@ -17,6 +17,8 @@ public partial class IconGlyphControl : UserControl
     public static readonly StyledProperty<double> GlyphSizeProperty =
         AvaloniaProperty.Register<IconGlyphControl, double>(nameof(GlyphSize), 18.0);
 
+    private string? _lastRenderKey;
+
     public IconGlyphControl()
     {
         InitializeComponent();
@@ -77,6 +79,14 @@ public partial class IconGlyphControl : UserControl
         }
 
         double size = Math.Max(10, GlyphSize);
+        string hexColor = IconType == IconType.BootstrapIcon ? ResolveForegroundHex() : string.Empty;
+        string renderKey = $"{(int)IconType}|{IconKey}|{size:F1}|{hexColor}";
+        if (string.Equals(_lastRenderKey, renderKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastRenderKey = renderKey;
 
         if (IconType == IconType.BootstrapIcon)
         {
@@ -85,7 +95,6 @@ public partial class IconGlyphControl : UserControl
             VectorSvg.Width = size;
             VectorSvg.Height = size;
 
-            string hexColor = ResolveForegroundHex();
             global::Avalonia.Svg.Skia.Svg.SetCss(
                 VectorSvg,
                 $"svg, path, circle, rect, line, polyline, polygon {{ fill: {hexColor}; }}");

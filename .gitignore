@@ -63,6 +63,7 @@ logs/
 .env
 .env.*
 appsettings.*.local.json
+foxynotes.config.json
 secrets.json
 secrets.dat
 *client_secret*.json

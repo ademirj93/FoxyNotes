@@ -113,14 +113,19 @@ public sealed class SyncEngineIntegrationTests : IAsyncLifetime
 
         List<string> uploadLog = _cloudStore.GetUploadLogSnapshot();
         int idxAtt = uploadLog.FindIndex(p => p.StartsWith("attachments/images/", StringComparison.Ordinal));
+        int idxNotebook = uploadLog.FindIndex(p => p.Equals($"notebooks/{nbId:D}.json", StringComparison.Ordinal));
         int idxShard = uploadLog.FindIndex(p => p.Equals($"notes/{noteId:D}.json", StringComparison.Ordinal));
         int idxCatalog = uploadLog.FindIndex(p => p.Equals("database/notes-data.json", StringComparison.Ordinal));
         int idxManifest = uploadLog.FindIndex(p => p.Equals("sync/manifest.json", StringComparison.Ordinal));
 
-        Assert.True(idxAtt >= 0 && idxAtt < idxShard);
+        Assert.True(idxAtt >= 0 && idxAtt < idxNotebook);
+        Assert.True(idxNotebook >= 0 && idxNotebook < idxShard);
         Assert.True(idxShard < idxCatalog);
         Assert.True(idxCatalog < idxManifest);
         Assert.Equal(uploadLog.Count - 1, idxManifest);
+
+        string notebookJson = Encoding.UTF8.GetString(_cloudStore.Download($"notebooks/{nbId:D}.json"));
+        Assert.Contains("Trabalho", notebookJson, StringComparison.Ordinal);
 
         await using (AsyncServiceScope verifyScope = _deviceA.CreateAsyncScope())
         {

@@ -1,7 +1,10 @@
 using Avalonia;
 using FoxyNotes.Application;
+using FoxyNotes.Application.Models;
 using FoxyNotes.CloudProviders;
 using FoxyNotes.Infrastructure;
+using FoxyNotes.Infrastructure.Configuration;
+using FoxyNotes.Infrastructure.Updates;
 using FoxyNotes.Sync;
 using FoxyNotes.UI;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,9 +46,11 @@ internal static class Program
             builder.SetMinimumLevel(LogLevel.Information);
         });
 
+        (AppUpdateOptions updateOptions, CloudOAuthOptions oauthOptions) = FoxyNotesDeploymentConfigLoader.Load();
+
         services.AddApplication();
-        services.AddInfrastructure();
-        services.AddCloudProviders();
+        services.AddInfrastructure(updateOptions: updateOptions);
+        services.AddCloudProviders(oauthOptions);
         services.AddSync();
         services.AddUI();
 

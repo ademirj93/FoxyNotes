@@ -10,7 +10,7 @@ O **FoxyNotes** é um aplicativo multiplataforma de notas e organização pessoa
 - `src/FoxyNotes.UI`: Camada visual compartilhada em Avalonia (Views, ViewModels MVVM com `CommunityToolkit.Mvvm`, design system com tema Claro/Escuro/Sistema, assets locais).
 - `src/FoxyNotes.Desktop`: Ponto de entrada para Windows 10/11 e Linux (AppImage).
 - `src/FoxyNotes.Sync` *(Fase 6)*: Motor de sincronização bidirecional, fila `Outbox`, detecção de conflitos e mesclagem aditiva não destrutiva.
-- `src/FoxyNotes.CloudProviders` *(Fase 5)*: Integrações OAuth 2.0 PKCE com Google Drive, Dropbox e Microsoft OneDrive.
+- `src/FoxyNotes.CloudProviders` *(Fase 5)*: Integração OAuth 2.0 PKCE com Google Drive (`FoxyNotes Files`).
 - `src/FoxyNotes.Android` *(Fase 8 / Mobile)*: Ponto de entrada Android (`AvaloniaAndroidApplication<TApp>`) com adaptações móveis.
 - `tests/FoxyNotes.UnitTests` & `tests/FoxyNotes.IntegrationTests`: Testes automatizados de domínio, casos de uso, SQLite real e sincronização.
 

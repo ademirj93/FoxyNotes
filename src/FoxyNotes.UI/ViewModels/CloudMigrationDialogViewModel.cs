@@ -11,8 +11,6 @@ public sealed partial class CloudMigrationDialogViewModel : ViewModelBase
         ProviderName = inspection.Provider switch
         {
             CloudProviderKind.GoogleDrive => "Google Drive",
-            CloudProviderKind.Dropbox => "Dropbox",
-            CloudProviderKind.OneDrive => "Microsoft OneDrive",
             _ => inspection.Provider.ToString()
         };
 

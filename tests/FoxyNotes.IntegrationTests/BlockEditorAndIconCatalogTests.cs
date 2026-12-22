@@ -109,4 +109,58 @@ public sealed class BlockEditorAndIconCatalogTests
         Assert.Equal(NoteBlockType.NumberedList, editor.Blocks[1].BlockType);
         Assert.Equal("1.", editor.Blocks[1].ListNumberLabel);
     }
+
+    [Fact]
+    public void FirstBlock_AfterLoad_And_AfterLostFocus_Should_ReenterEditingMode()
+    {
+        var editor = new NoteEditorViewModel();
+        editor.LoadNote(new FoxyNotes.Application.Models.NoteDetailDto(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Geral",
+            "#6366F1",
+            string.Empty,
+            NoteDocument.Empty(),
+            "📝",
+            IconType.Emoji,
+            false,
+            false,
+            false,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            1,
+            SyncStatus.LocalOnly,
+            []));
+
+        NoteBlockViewModel first = Assert.Single(editor.Blocks);
+        Assert.Same(first, editor.ActiveBlock);
+        Assert.False(first.IsEditing);
+
+        // Clicking the first line right after LoadNote (or after losing focus) must activate editing even though ActiveBlock == first.
+        editor.SetActiveBlock(first);
+        Assert.True(first.IsEditing);
+
+        // Typing while IsEditing == true defers inline parsing until blur or ToDomainBlock()
+        first.RawMarkupText = "Texto **forte**";
+        NoteBlock persisted = editor.BuildDocument().Blocks[0];
+        Assert.Contains(persisted.Runs, r => r.IsBold && r.Text == "forte");
+
+        // Simulate LostFocus (e.g., clicking Title) then clicking back into first block
+        editor.EndEditingIfInactive(first);
+        Assert.False(first.IsEditing);
+
+        editor.SetActiveBlock(first);
+        Assert.True(first.IsEditing);
+
+        int focusEvents = 0;
+        editor.FocusBlockRequested += (block, caret) =>
+        {
+            if (block == first && caret == first.RawMarkupText.Length)
+            {
+                focusEvents++;
+            }
+        };
+        editor.FocusFirstEditableBlock();
+        Assert.Equal(1, focusEvents);
+    }
 }

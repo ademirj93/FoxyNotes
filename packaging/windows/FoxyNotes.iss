@@ -43,6 +43,7 @@ CloseApplications=yes
 RestartApplications=yes
 UninstallDisplayIcon={app}\FoxyNotes.Desktop.exe
 SetupLogging=yes
+SetupIconFile=..\..\src\FoxyNotes.UI\Assets\foxynotes-icon.ico
 
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"

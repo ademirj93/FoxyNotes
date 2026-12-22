@@ -91,6 +91,12 @@ public sealed class MainShellViewModelIntegrationTests : IAsyncLifetime
 
         // Create note, edit blocks, attach both tags, pin and favorite
         await vm.CreateNewNoteCommand.ExecuteAsync(null);
+        Assert.True(vm.Editor.Blocks[0].IsEditing);
+        NoteListItemViewModel createdListItem = Assert.Single(vm.Notes);
+        Assert.Same(vm.Notes, vm.DetailedNotes);
+        Assert.Null(vm.CompactNotes);
+        Assert.Null(vm.CardGridNotes);
+
         vm.Editor.Title = "Guia Avalonia 12";
         vm.Editor.SetActiveBlockTypeCommand.Execute(NoteBlockType.Heading1);
         vm.Editor.Blocks[0].RawMarkupText = "Arquitetura **Sólida**";
@@ -99,6 +105,8 @@ public sealed class MainShellViewModelIntegrationTests : IAsyncLifetime
         vm.Editor.Blocks[1].RawMarkupText = "Validar <u>persistência</u> com [Docs](https://avaloniaui.net)";
         vm.Editor.Blocks[1].IsChecked = true;
         await vm.FlushPendingSaveAsync();
+        Assert.Same(createdListItem, vm.Notes[0]);
+        Assert.Equal("Guia Avalonia 12", createdListItem.DisplayTitle);
 
         vm.RequestManageNoteTagsDialogAsync = (allTags, _) =>
             Task.FromResult<IReadOnlyList<Guid>?>(allTags.Select(t => t.Id).ToList());

@@ -1,0 +1,7 @@
+{
+  "updateManifestUrl": "https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json",
+  "oauth": {
+    "googleClientId": "SEU-GOOGLE-CLIENT-ID.apps.googleusercontent.com",
+    "googleClientSecret": "SEU-GOOGLE-CLIENT-SECRET"
+  }
+}

@@ -14,9 +14,6 @@
 
   <ItemGroup>
     <PackageReference Include="Google.Apis.Drive.v3" />
-    <PackageReference Include="Dropbox.Api" />
-    <PackageReference Include="Microsoft.Graph" />
-    <PackageReference Include="Microsoft.Identity.Client" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>

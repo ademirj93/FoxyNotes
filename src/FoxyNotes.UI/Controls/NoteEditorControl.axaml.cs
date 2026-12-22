@@ -22,6 +22,11 @@ public partial class NoteEditorControl : UserControl
         DataContextChanged += OnDataContextChanged;
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
+        BlocksItemsControl.AddHandler(
+            InputElement.PointerPressedEvent,
+            OnBlocksAreaPointerPressed,
+            RoutingStrategies.Bubble,
+            handledEventsToo: true);
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
@@ -71,27 +76,64 @@ public partial class NoteEditorControl : UserControl
             return;
         }
 
-        // Only create/focus trailing block if user clicked empty canvas space below items
-        if (e.Source == sender || (e.Source is Control c && c.DataContext == _attachedViewModel))
+        if (e.Source == sender || e.Source == TrailingCanvasSpacer)
         {
             _attachedViewModel.EnsureTrailingParagraphAndFocus();
         }
     }
 
-    private void OnBlockContainerPointerPressed(object? sender, PointerPressedEventArgs e)
+    private void OnBlocksAreaPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (_attachedViewModel is null || sender is not Control { DataContext: NoteBlockViewModel blockVm })
+        if (_attachedViewModel is null || e.Source is not Visual sourceVisual)
         {
             return;
         }
 
-        if (e.Source is HyperlinkButton or CheckBox)
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
         }
 
+        if (sourceVisual.FindAncestorOfType<HyperlinkButton>(true) is not null ||
+            sourceVisual.FindAncestorOfType<CheckBox>(true) is not null ||
+            sourceVisual.FindAncestorOfType<Button>(true) is not null)
+        {
+            return;
+        }
+
+        NoteBlockViewModel? blockVm = (sourceVisual as StyledElement)?.DataContext as NoteBlockViewModel
+            ?? sourceVisual.GetVisualAncestors()
+                .OfType<Control>()
+                .Select(c => c.DataContext)
+                .OfType<NoteBlockViewModel>()
+                .FirstOrDefault();
+
+        if (blockVm is null || !blockVm.IsTextEditable)
+        {
+            return;
+        }
+
+        // Release pointer capture if SelectableTextBlock (RichBlockTextPresenter) captured it right before hiding.
+        if (e.Pointer.Captured is Visual captured &&
+            (ReferenceEquals(captured, sourceVisual) || captured is RichBlockTextPresenter))
+        {
+            e.Pointer.Capture(null);
+        }
+
+        TextBox? existingTextBox = sourceVisual as TextBox ?? sourceVisual.FindAncestorOfType<TextBox>(true);
+        if (existingTextBox is not null && existingTextBox.Classes.Contains("block-input"))
+        {
+            _lastFocusedBlockTextBox = existingTextBox;
+            _attachedViewModel.SetActiveBlock(blockVm);
+            return;
+        }
+
+        bool wasEditing = blockVm.IsEditing;
         _attachedViewModel.SetActiveBlock(blockVm);
-        OnFocusBlockRequested(blockVm, blockVm.RawMarkupText?.Length ?? 0);
+        if (!wasEditing || _lastFocusedBlockTextBox?.DataContext != blockVm || !_lastFocusedBlockTextBox.IsFocused)
+        {
+            FocusBlockTextBox(blockVm, blockVm.RawMarkupText?.Length ?? 0, preserveFocusedCaret: false);
+        }
     }
 
     private void OnBlockTextBoxGotFocus(object? sender, FocusChangedEventArgs e)
@@ -153,20 +195,31 @@ public partial class NoteEditorControl : UserControl
         }
     }
 
-    private void OnFocusBlockRequested(NoteBlockViewModel targetBlock, int caretIndex)
+    private void OnFocusBlockRequested(NoteBlockViewModel targetBlock, int caretIndex) =>
+        FocusBlockTextBox(targetBlock, caretIndex, preserveFocusedCaret: false);
+
+    private void FocusBlockTextBox(NoteBlockViewModel targetBlock, int caretIndex, bool preserveFocusedCaret)
     {
         Dispatcher.UIThread.Post(() =>
         {
             TextBox? targetBox = FindTextBoxForBlock(targetBlock);
-            if (targetBox is null)
+            if (targetBox is null || !targetBox.IsVisible)
             {
                 return;
             }
 
             _lastFocusedBlockTextBox = targetBox;
-            targetBox.Focus();
-            int len = targetBox.Text?.Length ?? 0;
-            targetBox.CaretIndex = Math.Clamp(caretIndex, 0, len);
+            bool alreadyFocused = targetBox.IsFocused;
+            if (!alreadyFocused)
+            {
+                targetBox.Focus();
+            }
+
+            if (!preserveFocusedCaret || !alreadyFocused)
+            {
+                int len = targetBox.Text?.Length ?? 0;
+                targetBox.CaretIndex = Math.Clamp(caretIndex, 0, len);
+            }
         }, DispatcherPriority.Loaded);
     }
 

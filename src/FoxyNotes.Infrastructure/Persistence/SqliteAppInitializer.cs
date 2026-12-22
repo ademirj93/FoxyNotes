@@ -44,13 +44,12 @@ internal sealed class SqliteAppInitializer : IAppInitializer
 
     private static async Task BackfillFtsIndexIfNeededAsync(FoxyNotesDbContext dbContext, CancellationToken ct)
     {
-        List<Note> activeNotes = await dbContext.Notes
+        int activeCount = await dbContext.Notes
             .AsNoTracking()
-            .Where(n => n.DeletedAt == null)
-            .ToListAsync(ct)
+            .CountAsync(n => n.DeletedAt == null, ct)
             .ConfigureAwait(false);
 
-        if (activeNotes.Count == 0)
+        if (activeCount == 0)
         {
             return;
         }
@@ -67,10 +66,16 @@ internal sealed class SqliteAppInitializer : IAppInitializer
             await using DbCommand countCmd = connection.CreateCommand();
             countCmd.CommandText = "SELECT COUNT(*) FROM NotesFts;";
             long ftsCount = Convert.ToInt64(await countCmd.ExecuteScalarAsync(ct).ConfigureAwait(false));
-            if (ftsCount >= activeNotes.Count)
+            if (ftsCount >= activeCount)
             {
                 return;
             }
+
+            List<Note> activeNotes = await dbContext.Notes
+                .AsNoTracking()
+                .Where(n => n.DeletedAt == null)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
 
             await dbContext.Database.ExecuteSqlRawAsync("DELETE FROM NotesFts;", ct).ConfigureAwait(false);
             foreach (Note note in activeNotes)
@@ -93,9 +98,15 @@ internal sealed class SqliteAppInitializer : IAppInitializer
 
     private static async Task ConfigureSqlitePragmasAsync(FoxyNotesDbContext dbContext, CancellationToken ct)
     {
-        await dbContext.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL;", ct).ConfigureAwait(false);
-        await dbContext.Database.ExecuteSqlRawAsync("PRAGMA synchronous = NORMAL;", ct).ConfigureAwait(false);
-        await dbContext.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON;", ct).ConfigureAwait(false);
+        const string pragmas = """
+            PRAGMA journal_mode = WAL;
+            PRAGMA synchronous = NORMAL;
+            PRAGMA foreign_keys = ON;
+            PRAGMA temp_store = MEMORY;
+            PRAGMA cache_size = -16384;
+            PRAGMA busy_timeout = 5000;
+            """;
+        await dbContext.Database.ExecuteSqlRawAsync(pragmas, ct).ConfigureAwait(false);
     }
 
     private async Task VerifyIntegrityAsync(FoxyNotesDbContext dbContext, CancellationToken ct)

@@ -45,11 +45,8 @@ public sealed class NoteService : INoteService
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<NoteSummaryDto>> GetNotesAsync(NoteFilterCriteria criteria, CancellationToken ct = default)
-    {
-        IReadOnlyList<Note> notes = await _noteRepository.QueryAsync(criteria, ct).ConfigureAwait(false);
-        return notes.Select(MapToSummary).ToList();
-    }
+    public Task<IReadOnlyList<NoteSummaryDto>> GetNotesAsync(NoteFilterCriteria criteria, CancellationToken ct = default) =>
+        _noteRepository.QuerySummariesAsync(criteria, ct);
 
     public async Task<NoteDetailDto?> GetNoteByIdAsync(Guid noteId, CancellationToken ct = default)
     {

@@ -3,7 +3,7 @@ set -euo pipefail
 
 RID="${1:-linux-x64}"
 VERSION="${2:-1.0.0}"
-BASE_UPDATE_URL="${3:-https://updates.foxynotes.app}"
+BASE_UPDATE_URL="${3:-https://github.com/ademirj93/FoxyNotes/releases/latest/download}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -21,7 +21,7 @@ APPDIR="${OUT_BASE}/FoxyNotes.AppDir"
 DIST_DIR="${OUT_BASE}/dist"
 
 rm -rf "${APPDIR}"
-mkdir -p "${PUBLISH_DIR}" "${APPDIR}/usr/bin" "${APPDIR}/usr/share/applications" "${APPDIR}/usr/share/icons/hicolor/scalable/apps" "${APPDIR}/usr/share/metainfo" "${DIST_DIR}"
+mkdir -p "${PUBLISH_DIR}" "${APPDIR}/usr/bin" "${APPDIR}/usr/share/applications" "${APPDIR}/usr/share/icons/hicolor/scalable/apps" "${APPDIR}/usr/share/icons/hicolor/256x256/apps" "${APPDIR}/usr/share/metainfo" "${DIST_DIR}"
 
 echo "==> Publicando FoxyNotes.Desktop ($RID | $VERSION)..."
 dotnet restore "${DESKTOP_PROJ}" -r "${RID}"
@@ -48,6 +48,7 @@ cp "${SCRIPT_DIR}/com.foxynotes.FoxyNotes.metainfo.xml" "${APPDIR}/usr/share/met
 cp "${REPO_ROOT}/packaging/assets/foxynotes.svg" "${APPDIR}/foxynotes.svg"
 cp "${REPO_ROOT}/packaging/assets/foxynotes.svg" "${APPDIR}/.DirIcon"
 cp "${REPO_ROOT}/packaging/assets/foxynotes.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/foxynotes.svg"
+cp "${REPO_ROOT}/packaging/assets/foxynotes.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/foxynotes.png"
 
 OUT_APPIMAGE="${DIST_DIR}/FoxyNotes-${VERSION}-${APPIMAGE_ARCH}.AppImage"
 
@@ -57,7 +58,7 @@ if command -v appimagetool >/dev/null 2>&1; then
   chmod +x "${OUT_APPIMAGE}"
   sha256sum "${OUT_APPIMAGE}" > "${OUT_APPIMAGE}.sha256"
   dotnet run --project "${REPO_ROOT}/tools/FoxyNotes.UpdateServer/FoxyNotes.UpdateServer.csproj" -- \
-    generate --dir "${DIST_DIR}" --version "${VERSION}" --base-url "${BASE_UPDATE_URL}" --notes "Versão ${VERSION} para Linux AppImage (${APPIMAGE_ARCH})."
+    generate --dir "${DIST_DIR}" --version "${VERSION}" --base-url "${BASE_UPDATE_URL}" --direct-urls --notes "Versão ${VERSION} para Linux AppImage (${APPIMAGE_ARCH})."
 else
   echo "appimagetool não encontrado no PATH; AppDir montado em ${APPDIR}." >&2
 fi

@@ -30,7 +30,7 @@ O **FoxyNotes** combina a flexibilidade organizacional do Notion com a agilidade
 - **Biblioteca local de ícones**: mais de 100 ícones **Bootstrap Icons** em SVG embutidos offline + seletor categorizado de emojis.
 - **Anexos e imagens validados**: limite de **5 MB**, validação real por assinatura de bytes (*magic bytes*) para `PNG`, `JPG`, `JPEG`, `WEBP`, `PDF`, `TXT`, `DOCX`, `XLSX` e `ZIP`, armazenados separadamente do JSON principal.
 - **Portabilidade e backups**: exportação/importação `.zip` validada contra *Zip-Slip* e backup atômico online do SQLite (`BackupDatabase`).
-- **Integração com Nuvem (OAuth 2.0 + PKCE)**: **Google Drive**, **Dropbox** e **Microsoft OneDrive**, sem armazenar senhas do usuário e protegendo tokens via armazenamento criptográfico do sistema operacional (DPAPI no Windows / chaveiro seguro).
+- **Integração com Nuvem (OAuth 2.0 + PKCE)**: **Google Drive** (`FoxyNotes Files`), sem armazenar senhas do usuário e protegendo tokens via armazenamento criptográfico do sistema operacional (DPAPI no Windows / chaveiro seguro).
 - **Sincronização Bidirecional e Conflitos**:
   - Identificação global por **UUIDv7**, controle de versão otimista (`ETag`/`rev`), exclusão lógica por *tombstones* (`DeletedAt`) e retentativas com *backoff*.
   - Assistente de migração inicial (**Cenário A** nuvem vazia; **Cenário B** mesclagem aditiva não destrutiva ou substituição com backup prévio obrigatório).
@@ -47,7 +47,7 @@ FoxyNotes/
 │   ├── FoxyNotes.Domain/          # Entidades, documentos em bloco (NoteDocument), regras e hashes
 │   ├── FoxyNotes.Application/     # Casos de uso, DTOs, serviços e interfaces
 │   ├── FoxyNotes.Infrastructure/  # EF Core + SQLite (FTS5), DPAPI, anexos, backups e atualizações
-│   ├── FoxyNotes.CloudProviders/  # Google Drive, Dropbox e OneDrive (OAuth 2.0 + PKCE)
+│   ├── FoxyNotes.CloudProviders/  # Google Drive (OAuth 2.0 + PKCE)
 │   ├── FoxyNotes.Sync/            # Motor bidirecional de sincronização, migração e conflitos
 │   ├── FoxyNotes.UI/              # Interface Avalonia UI 12 (Desktop + MobileShellView + Temas + SVG)
 │   ├── FoxyNotes.Desktop/         # Host executável Desktop (Windows / Linux)
@@ -82,5 +82,11 @@ Para executar a aplicação desktop em desenvolvimento:
 ```bash
 dotnet run --project src/FoxyNotes.Desktop
 ```
+
+### Configuração de Atualizações (GitHub Releases) e Provedores em Nuvem
+
+- **URL oficial de atualização**: pré-configurada por padrão para [`https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json`](https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json).
+- **Credenciais OAuth 2.0 (PKCE)** — cadastre os identificadores em **Configurações → Conta Google Drive** ou via [foxynotes.config.example.json](foxynotes.config.example.json) (`foxynotes.config.json`):
+  - **Google Drive**: app *Desktop* com **Google Drive API** ativada, escopo `https://www.googleapis.com/auth/drive.file`, loopback `http://127.0.0.1` e armazenamento na pasta **`FoxyNotes Files`**.
 
 Consulte [docs/distribution.md](docs/distribution.md) para instruções de publicação para Windows, Linux AppImage, Android APK/Play Store e servidor de atualizações.

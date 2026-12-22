@@ -252,21 +252,28 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
 
     public void SetActiveBlock(NoteBlockViewModel? block)
     {
-        if (ActiveBlock == block)
-        {
-            return;
-        }
-
-        if (ActiveBlock is not null)
+        if (ActiveBlock is not null && ActiveBlock != block)
         {
             ActiveBlock.IsEditing = false;
         }
 
         ActiveBlock = block;
-        if (block is not null && block.IsTextEditable)
+        if (block is not null && block.IsTextEditable && !block.IsEditing)
         {
             block.IsEditing = true;
         }
+    }
+
+    public void FocusFirstEditableBlock()
+    {
+        NoteBlockViewModel? first = Blocks.FirstOrDefault(b => b.IsTextEditable);
+        if (first is null)
+        {
+            return;
+        }
+
+        SetActiveBlock(first);
+        FocusBlockRequested?.Invoke(first, first.RawMarkupText?.Length ?? 0);
     }
 
     public void EndEditingIfInactive(NoteBlockViewModel block)

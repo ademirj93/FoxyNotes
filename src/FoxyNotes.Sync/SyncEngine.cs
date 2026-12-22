@@ -575,9 +575,21 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
                     .FetchRemoteSnapshotAsync(provider, localNoteHashes, downloadAllNoteShards: false, ct)
                     .ConfigureAwait(false);
 
+                HashSet<string>? existingRemoteNotebookFiles = isInitialMerge && snapshot.HasRemoteData
+                    ? await ListFileNamesSetAsync(provider, RemoteSyncPaths.NotebooksDirectory, ct).ConfigureAwait(false)
+                    : null;
+
                 DateTimeOffset now = _clock.UtcNow;
                 OutgoingSyncPlan plan = await applier
-                    .MergeAndPrepareOutgoingPlanAsync(db, provider, snapshot, deviceId, isInitialMerge, now, ct)
+                    .MergeAndPrepareOutgoingPlanAsync(
+                        db,
+                        provider,
+                        snapshot,
+                        deviceId,
+                        isInitialMerge,
+                        now,
+                        ct,
+                        existingRemoteNotebookFiles)
                     .ConfigureAwait(false);
 
                 int uploadedAttachments = 0;
@@ -616,14 +628,27 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
                 }
 
                 bool hasOutgoingChanges = plan.EntitiesToMarkSyncedAfterManifest.Count > 0
+                    || plan.NotebookShardsToUpload.Count > 0
                     || (!snapshot.HasRemoteData && (plan.OutgoingCatalog.Notebooks.Count > 0 || plan.OutgoingNoteIndex.Count > 0));
 
                 if (hasOutgoingChanges)
                 {
-                    // Phase 2: Upload changed note shards.
+                    // Phase 2: Upload changed notebook and note shards inside FoxyNotes Files/notebooks and notes.
+                    foreach (RemoteNotebookDto nbShard in plan.NotebookShardsToUpload)
+                    {
+                        byte[] nbBytes = SyncJson.SerializePrettyUtf8(nbShard);
+                        await using var ms = new MemoryStream(nbBytes, writable: false);
+                        await provider.UploadFileAsync(
+                            RemoteSyncPaths.NotebookShardPath(nbShard.Id),
+                            ms,
+                            "application/json",
+                            expectedETagOrRev: null,
+                            ct).ConfigureAwait(false);
+                    }
+
                     foreach (RemoteNotePayload shard in plan.NoteShardsToUpload)
                     {
-                        byte[] shardBytes = SyncJson.SerializeUtf8(shard);
+                        byte[] shardBytes = SyncJson.SerializePrettyUtf8(shard);
                         await using var ms = new MemoryStream(shardBytes, writable: false);
                         await provider.UploadFileAsync(
                             RemoteSyncPaths.NoteShardPath(shard.Id),

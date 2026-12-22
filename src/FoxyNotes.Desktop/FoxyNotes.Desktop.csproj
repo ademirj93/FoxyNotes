@@ -2,11 +2,16 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>FoxyNotes.Desktop</RootNamespace>
+    <ApplicationIcon>..\FoxyNotes.UI\Assets\foxynotes-icon.ico</ApplicationIcon>
     <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64</RuntimeIdentifiers>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\foxynotes.config.json" Condition="Exists('..\..\foxynotes.config.json')" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\FoxyNotes.Domain\FoxyNotes.Domain.csproj" />

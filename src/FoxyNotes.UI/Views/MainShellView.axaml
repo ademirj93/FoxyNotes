@@ -649,7 +649,7 @@
               </StackPanel>
 
               <!-- Modo 1: Lista Compacta -->
-              <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding IsCompactView}">
+              <ItemsControl ItemsSource="{Binding CompactNotes}" IsVisible="{Binding IsCompactView}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:NoteListItemViewModel">
                     <Button Classes="note-item"
@@ -671,7 +671,7 @@
               </ItemsControl>
 
               <!-- Modo 2: Lista Detalhada -->
-              <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding IsDetailedView}">
+              <ItemsControl ItemsSource="{Binding DetailedNotes}" IsVisible="{Binding IsDetailedView}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:NoteListItemViewModel">
                     <Button Classes="note-item"
@@ -729,7 +729,7 @@
               </ItemsControl>
 
               <!-- Modo 3: Grade de Cartões -->
-              <ItemsControl ItemsSource="{Binding Notes}" IsVisible="{Binding IsCardGridView}">
+              <ItemsControl ItemsSource="{Binding CardGridNotes}" IsVisible="{Binding IsCardGridView}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <WrapPanel Orientation="Horizontal" />

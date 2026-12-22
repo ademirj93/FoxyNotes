@@ -31,19 +31,17 @@ internal sealed class CloudAccountService : ICloudAccountService
     {
         string? raw = await _preferenceRepository.GetValueAsync(ActiveProviderPreferenceKey, ct).ConfigureAwait(false);
         return Enum.TryParse<CloudProviderKind>(raw, ignoreCase: true, out CloudProviderKind kind)
+            && Enum.IsDefined(kind)
             ? kind
             : CloudProviderKind.None;
     }
 
     public async Task<IReadOnlyList<CloudAccountStatus>> GetAllStatusesAsync(CancellationToken ct = default)
     {
-        var list = new List<CloudAccountStatus>(3);
-        foreach (CloudProviderKind kind in new[] { CloudProviderKind.GoogleDrive, CloudProviderKind.Dropbox, CloudProviderKind.OneDrive })
+        var list = new List<CloudAccountStatus>(1);
+        if (_providers.TryGetValue(CloudProviderKind.GoogleDrive, out ICloudStorageProvider? provider))
         {
-            if (_providers.TryGetValue(kind, out ICloudStorageProvider? provider))
-            {
-                list.Add(await provider.GetAccountStatusAsync(ct).ConfigureAwait(false));
-            }
+            list.Add(await provider.GetAccountStatusAsync(ct).ConfigureAwait(false));
         }
 
         return list;

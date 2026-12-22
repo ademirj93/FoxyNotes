@@ -46,11 +46,16 @@ internal static class Program
         string notes = opts.GetValueOrDefault("--notes") ?? $"Versão {version} do FoxyNotes com melhorias e correções.";
         string channel = opts.GetValueOrDefault("--channel") ?? "stable";
         string? playUrl = opts.GetValueOrDefault("--play-url");
+        bool directUrls = opts.ContainsKey("--direct-urls");
+
+        string effectiveBase = directUrls
+            ? baseUrl.TrimEnd('/')
+            : $"{baseUrl.TrimEnd('/')}/packages";
 
         UpdateManifestDocument doc = await UpdateManifestBuilder.BuildFromDirectoryAsync(
             dir,
             version,
-            $"{baseUrl.TrimEnd('/')}/packages",
+            effectiveBase,
             notes,
             DateTimeOffset.UtcNow,
             channel,
@@ -171,7 +176,18 @@ internal static class Program
         while (e.MoveNext())
         {
             string? key = e.Current;
-            if (!string.IsNullOrEmpty(key) && key.StartsWith("--", StringComparison.Ordinal) && e.MoveNext())
+            if (string.IsNullOrEmpty(key) || !key.StartsWith("--", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (string.Equals(key, "--direct-urls", StringComparison.OrdinalIgnoreCase))
+            {
+                dict[key] = "true";
+                continue;
+            }
+
+            if (e.MoveNext())
             {
                 dict[key] = e.Current ?? string.Empty;
             }

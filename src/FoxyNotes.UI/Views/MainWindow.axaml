@@ -10,6 +10,7 @@
         MinWidth="860"
         MinHeight="560"
         WindowStartupLocation="CenterScreen"
+        Icon="avares://FoxyNotes.UI/Assets/foxynotes-icon.ico"
         Background="{DynamicResource AppBackgroundBrush}">
 
   <views:MainShellView />

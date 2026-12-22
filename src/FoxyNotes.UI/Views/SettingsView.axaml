@@ -104,33 +104,44 @@
         <StackPanel Spacing="14">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" Spacing="2">
-              <TextBlock Text="Contas de Armazenamento em Nuvem (OAuth 2.0 PKCE)"
+              <TextBlock Text="Conta Google Drive (OAuth 2.0 PKCE)"
                          FontSize="16"
                          FontWeight="SemiBold"
                          Foreground="{DynamicResource TextPrimaryBrush}" />
-              <TextBlock Text="Os tokens são protegidos via DPAPI (Windows) / SecretService ou AES-256-GCM (Linux), sem armazenar senhas."
+              <TextBlock Text="Armazena cadernos e anotações na pasta 'FoxyNotes Files' e protege tokens via DPAPI (Windows) / SecretService ou AES-256-GCM (Linux), sem armazenar senhas."
                          FontSize="12"
                          Foreground="{DynamicResource TextSecondaryBrush}"
                          TextWrapping="Wrap" />
             </StackPanel>
             <Button Grid.Column="1"
-                    Content="Client IDs OAuth"
+                    Content="Configurar OAuth"
                     Command="{Binding ToggleOAuthConfigCommand}"
                     Padding="10,6"
                     FontSize="12"
                     VerticalAlignment="Top" />
           </Grid>
 
-          <!-- Painel de Client IDs OAuth (não armazena segredos no código) -->
+          <!-- Painel de Credenciais OAuth Google Drive (não armazena segredos no código) -->
           <Border IsVisible="{Binding IsOAuthConfigExpanded}"
                   Background="{DynamicResource SurfaceSubtleBrush}"
                   CornerRadius="8"
                   Padding="14">
             <StackPanel Spacing="10">
-              <TextBlock Text="Configuração de identificadores públicos OAuth 2.0 (também suportado via variáveis FOXYNOTES_*):"
+              <TextBlock Text="Informe as credenciais OAuth 2.0 do Google Cloud (também via foxynotes.config.json ou variáveis FOXYNOTES_GOOGLE_*):"
                          FontSize="11"
                          Foreground="{DynamicResource TextSecondaryBrush}"
                          TextWrapping="Wrap" />
+
+              <Border Background="{DynamicResource CardBackgroundBrush}"
+                      BorderBrush="{DynamicResource BorderSubtleBrush}"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="10,8">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Configuração no Google Cloud Console:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <SelectableTextBlock Text="• Ative a 'Google Drive API' e crie uma credencial 'App para computador (Desktop app)' — solicita permissão drive.file e armazena em 'FoxyNotes Files'." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
 
               <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                 <StackPanel Grid.Column="0" Spacing="4">
@@ -138,23 +149,12 @@
                   <TextBox Text="{Binding GoogleClientId}" PlaceholderText="xxxxx.apps.googleusercontent.com" FontSize="12" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="4">
-                  <TextBlock Text="Google Client Secret (se exigido)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  <TextBox Text="{Binding GoogleClientSecret}" PasswordChar="•" PlaceholderText="Opcional para PKCE Desktop" FontSize="12" />
+                  <TextBlock Text="Google Client Secret (gerado no Google Cloud Desktop)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBox Text="{Binding GoogleClientSecret}" PasswordChar="•" PlaceholderText="GOCSPX-..." FontSize="12" />
                 </StackPanel>
               </Grid>
 
-              <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                <StackPanel Grid.Column="0" Spacing="4">
-                  <TextBlock Text="Dropbox App Key" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  <TextBox Text="{Binding DropboxAppKey}" PlaceholderText="App Key do console Dropbox" FontSize="12" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="4">
-                  <TextBlock Text="Microsoft OneDrive Client ID" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  <TextBox Text="{Binding OneDriveClientId}" PlaceholderText="Application (client) ID GUID" FontSize="12" />
-                </StackPanel>
-              </Grid>
-
-              <Button Content="Salvar Client IDs"
+              <Button Content="Salvar Credenciais"
                       Command="{Binding SaveOAuthConfigCommand}"
                       HorizontalAlignment="Right"
                       Background="{DynamicResource AccentPrimaryBrush}"
@@ -164,7 +164,7 @@
             </StackPanel>
           </Border>
 
-          <!-- Cartões dos 3 Provedores -->
+          <!-- Cartão Google Drive -->
           <ItemsControl ItemsSource="{Binding CloudProviders}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:CloudProviderCardViewModel">
@@ -437,7 +437,7 @@
               CornerRadius="12"
               Padding="20">
         <StackPanel Spacing="12">
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
             <svg:Svg Grid.Column="0"
                      Path="avares://FoxyNotes.UI/Assets/foxynotes-logo.svg"
                      Width="56"
@@ -450,37 +450,7 @@
               <TextBlock Text="{Binding AppVersion, StringFormat='Versão instalada: {0}'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
               <TextBlock Text="{Binding RuntimeInfo}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
             </StackPanel>
-
-            <Button Grid.Column="2"
-                    Content="Configurar servidor"
-                    Command="{Binding ToggleUpdateConfigCommand}"
-                    Padding="10,5"
-                    FontSize="12"
-                    VerticalAlignment="Top" />
           </Grid>
-
-          <Border IsVisible="{Binding IsUpdateConfigExpanded}"
-                  Background="{DynamicResource SurfaceSubtleBrush}"
-                  CornerRadius="8"
-                  Padding="12">
-            <StackPanel Spacing="8">
-              <TextBlock Text="URL HTTPS do manifesto de atualizações (opcionalmente via variável FOXYNOTES_UPDATE_URL):"
-                         FontSize="11"
-                         Foreground="{DynamicResource TextSecondaryBrush}"
-                         TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBox Grid.Column="0"
-                         Text="{Binding UpdateManifestUrl}"
-                         PlaceholderText="https://updates.seu-dominio.com/manifest.json"
-                         FontSize="12" />
-                <Button Grid.Column="1"
-                        Content="Salvar URL"
-                        Command="{Binding SaveUpdateUrlCommand}"
-                        Padding="12,6"
-                        FontSize="12" />
-              </Grid>
-            </StackPanel>
-          </Border>
 
           <CheckBox IsChecked="{Binding IsAutoCheckUpdatesEnabled}"
                     Content="Verificar atualizações automaticamente ao iniciar"

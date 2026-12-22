@@ -13,7 +13,7 @@ public static class DependencyInjection
     {
         services.AddSingleton<IThemeManager, AvaloniaThemeManager>();
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
-        services.AddSingleton<IBrowserAuthLauncher, SystemBrowserAuthLauncher>();
+        services.TryAddSingleton<IBrowserAuthLauncher, SystemBrowserAuthLauncher>();
         services.AddSingleton<AvaloniaFileLauncher>();
         services.AddSingleton<IFileLauncher>(sp => sp.GetRequiredService<AvaloniaFileLauncher>());
         services.AddSingleton<DesktopShareContentService>();

@@ -18,12 +18,81 @@ internal sealed class NoteRepository : INoteRepository
 
     public async Task<IReadOnlyList<Note>> QueryAsync(NoteFilterCriteria criteria, CancellationToken ct = default)
     {
-        IQueryable<Note> query = _dbContext.Notes
-            .AsNoTracking()
-            .Where(n => n.DeletedAt == null)
+        HashSet<Guid>? ftsMatchIds = await ResolveFtsMatchIdsAsync(criteria, ct).ConfigureAwait(false);
+        return await BuildFilteredNotesQuery(criteria, ftsMatchIds)
             .Include(n => n.Notebook)
             .Include(n => n.NoteTags.Where(nt => nt.DeletedAt == null))
-                .ThenInclude(nt => nt.Tag);
+                .ThenInclude(nt => nt.Tag)
+            .AsSplitQuery()
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<NoteSummaryDto>> QuerySummariesAsync(NoteFilterCriteria criteria, CancellationToken ct = default)
+    {
+        HashSet<Guid>? ftsMatchIds = await ResolveFtsMatchIdsAsync(criteria, ct).ConfigureAwait(false);
+        var rows = await BuildFilteredNotesQuery(criteria, ftsMatchIds)
+            .Select(n => new
+            {
+                n.Id,
+                n.NotebookId,
+                NotebookName = n.Notebook != null ? n.Notebook.Name : string.Empty,
+                NotebookColorHex = n.Notebook != null ? n.Notebook.ColorHex : Notebook.DefaultColorHex,
+                n.Title,
+                n.PlainTextPreview,
+                n.IconKey,
+                n.IconType,
+                n.IsFavorite,
+                n.IsArchived,
+                n.IsPinned,
+                n.CreatedAt,
+                n.UpdatedAt,
+                Tags = n.NoteTags
+                    .Where(nt => nt.DeletedAt == null && nt.Tag != null && nt.Tag.DeletedAt == null)
+                    .Select(nt => new
+                    {
+                        nt.Tag!.Id,
+                        nt.Tag.Name,
+                        nt.Tag.ColorHex,
+                        nt.Tag.IconKey,
+                        nt.Tag.IconType
+                    })
+                    .ToList()
+            })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return rows.Select(r => new NoteSummaryDto(
+                r.Id,
+                r.NotebookId,
+                r.NotebookName,
+                r.NotebookColorHex,
+                r.Title,
+                r.PlainTextPreview,
+                r.IconKey,
+                r.IconType,
+                r.IsFavorite,
+                r.IsArchived,
+                r.IsPinned,
+                r.CreatedAt,
+                r.UpdatedAt,
+                r.Tags
+                    .Select(t => new TagSummaryDto(t.Id, t.Name, t.ColorHex, t.IconKey, t.IconType))
+                    .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList()))
+            .ToList();
+    }
+
+    private async Task<HashSet<Guid>?> ResolveFtsMatchIdsAsync(NoteFilterCriteria criteria, CancellationToken ct) =>
+        string.IsNullOrWhiteSpace(criteria.SearchQuery)
+            ? null
+            : await SearchFtsIdsAsync(criteria.SearchQuery.Trim(), ct).ConfigureAwait(false);
+
+    private IQueryable<Note> BuildFilteredNotesQuery(NoteFilterCriteria criteria, HashSet<Guid>? ftsMatchIds)
+    {
+        IQueryable<Note> query = _dbContext.Notes
+            .AsNoTracking()
+            .Where(n => n.DeletedAt == null);
 
         query = criteria.Section switch
         {
@@ -80,11 +149,11 @@ internal sealed class NoteRepository : INoteRepository
         if (!string.IsNullOrWhiteSpace(criteria.SearchQuery))
         {
             string trimmedSearch = criteria.SearchQuery.Trim();
-            HashSet<Guid> ftsMatchIds = await SearchFtsIdsAsync(trimmedSearch, ct).ConfigureAwait(false);
             string pattern = $"%{EscapeLike(trimmedSearch)}%";
+            HashSet<Guid> matches = ftsMatchIds ?? [];
 
             query = query.Where(n =>
-                ftsMatchIds.Contains(n.Id) ||
+                matches.Contains(n.Id) ||
                 EF.Functions.Like(n.Title, pattern, "\\") ||
                 EF.Functions.Like(n.PlainTextPreview, pattern, "\\") ||
                 (n.Notebook != null && EF.Functions.Like(n.Notebook.Name, pattern, "\\")) ||
@@ -98,11 +167,9 @@ internal sealed class NoteRepository : INoteRepository
                     EF.Functions.Like(a.OriginalFileName, pattern, "\\")));
         }
 
-        query = criteria.Section == NoteSectionFilter.Recent
+        return criteria.Section == NoteSectionFilter.Recent
             ? query.OrderByDescending(n => n.UpdatedAt).Take(Math.Max(1, criteria.RecentLimit))
             : query.OrderByDescending(n => n.IsPinned).ThenByDescending(n => n.UpdatedAt);
-
-        return await query.ToListAsync(ct).ConfigureAwait(false);
     }
 
     public Task<Note?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
@@ -111,15 +178,27 @@ internal sealed class NoteRepository : INoteRepository
             .Include(n => n.Notebook)
             .Include(n => n.NoteTags.Where(nt => nt.DeletedAt == null))
                 .ThenInclude(nt => nt.Tag)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(ct);
 
     public async Task<NoteSectionCountsDto> GetSectionCountsAsync(CancellationToken ct = default)
     {
-        IQueryable<Note> activeNotes = _dbContext.Notes.AsNoTracking().Where(n => n.DeletedAt == null);
+        var counts = await _dbContext.Notes
+            .AsNoTracking()
+            .Where(n => n.DeletedAt == null)
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                AllCount = g.Count(n => !n.IsArchived),
+                FavoritesCount = g.Count(n => n.IsFavorite && !n.IsArchived),
+                ArchivedCount = g.Count(n => n.IsArchived)
+            })
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
 
-        int allCount = await activeNotes.CountAsync(n => !n.IsArchived, ct).ConfigureAwait(false);
-        int favoritesCount = await activeNotes.CountAsync(n => n.IsFavorite && !n.IsArchived, ct).ConfigureAwait(false);
-        int archivedCount = await activeNotes.CountAsync(n => n.IsArchived, ct).ConfigureAwait(false);
+        int allCount = counts?.AllCount ?? 0;
+        int favoritesCount = counts?.FavoritesCount ?? 0;
+        int archivedCount = counts?.ArchivedCount ?? 0;
         int recentCount = Math.Min(allCount, 25);
 
         return new NoteSectionCountsDto(allCount, favoritesCount, recentCount, archivedCount);

@@ -3,7 +3,11 @@ param(
     [string]$RuntimeIdentifier = "win-x64",
     [string]$Version = "1.0.0",
     [string]$Configuration = "Release",
-    [string]$BaseUpdateUrl = "https://updates.foxynotes.app",
+    [string]$BaseUpdateUrl = "https://github.com/ademirj93/FoxyNotes/releases/latest/download",
+    [string]$UpdateManifestUrl = "",
+    [string]$GoogleClientId = "",
+    [string]$GoogleClientSecret = "",
+    [switch]$DirectAssetUrls,
     [switch]$SingleFile,
     [switch]$OfflineCacheOnly,
     [switch]$SkipRestore
@@ -64,6 +68,17 @@ if (-not (Test-Path $ExePath)) {
     throw "Executável publicado não encontrado em $ExePath"
 }
 
+if ($UpdateManifestUrl -or $GoogleClientId -or $GoogleClientSecret) {
+    $PkgConfig = @{
+        updateManifestUrl = $UpdateManifestUrl
+        oauth = @{
+            googleClientId = $GoogleClientId
+            googleClientSecret = $GoogleClientSecret
+        }
+    } | ConvertTo-Json -Depth 4
+    Set-Content -Path (Join-Path $PublishDir "foxynotes.config.json") -Value $PkgConfig -Encoding UTF8
+}
+
 # Assinatura Authenticode opcional via signtool.exe quando FOXYNOTES_CERT_THUMBPRINT ou PFX estiver configurado
 if ($env:FOXYNOTES_CERT_THUMBPRINT) {
     $SignTool = Get-Command signtool.exe -ErrorAction SilentlyContinue
@@ -120,7 +135,11 @@ $UpdateServerProj = Join-Path $RepoRoot "tools\FoxyNotes.UpdateServer\FoxyNotes.
 & $DotnetCmd build $UpdateServerProj --no-restore -m:1 --disable-build-servers -v:minimal
 if ($LASTEXITCODE -ne 0) { throw "Falha ao compilar FoxyNotes.UpdateServer." }
 
-& $DotnetCmd run --no-build --project $UpdateServerProj -- generate --dir $InstallerTargetDir --version $Version --base-url $BaseUpdateUrl --notes "Versão $Version para Windows ($RuntimeIdentifier)."
+$GenerateArgs = @("generate", "--dir", $InstallerTargetDir, "--version", $Version, "--base-url", $BaseUpdateUrl, "--notes", "Versao $Version para Windows ($RuntimeIdentifier).")
+if ($DirectAssetUrls -or ($BaseUpdateUrl -match "github\.com/.+/releases")) {
+    $GenerateArgs += "--direct-urls"
+}
+& $DotnetCmd run --no-build --project $UpdateServerProj -- @GenerateArgs
 if ($LASTEXITCODE -ne 0) { throw "Falha ao gerar manifest.json de atualização." }
 
 Write-Host "==> Concluído. Artefatos gerados em: $InstallerTargetDir"

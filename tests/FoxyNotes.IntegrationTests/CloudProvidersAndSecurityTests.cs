@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text;
 using FoxyNotes.Application;
 using FoxyNotes.Application.Abstractions;
@@ -7,6 +8,7 @@ using FoxyNotes.Application.Models;
 using FoxyNotes.Application.Services;
 using FoxyNotes.CloudProviders;
 using FoxyNotes.CloudProviders.Auth;
+using FoxyNotes.CloudProviders.Providers;
 using FoxyNotes.CloudProviders.Resilience;
 using FoxyNotes.Domain.Common;
 using FoxyNotes.Infrastructure;
@@ -81,16 +83,15 @@ public sealed class CloudProvidersAndSecurityTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CloudAccountService_Should_Expose_All_Three_Providers_And_Require_ClientIds()
+    public async Task CloudAccountService_Should_Expose_GoogleDrive_And_Require_ClientId()
     {
         await using AsyncServiceScope scope = _serviceProvider.CreateAsyncScope();
         ICloudAccountService cloudService = scope.ServiceProvider.GetRequiredService<ICloudAccountService>();
 
         IReadOnlyList<CloudAccountStatus> statuses = await cloudService.GetAllStatusesAsync();
-        Assert.Equal(3, statuses.Count);
-        Assert.Contains(statuses, s => s.Provider == CloudProviderKind.GoogleDrive && !s.IsConnected);
-        Assert.Contains(statuses, s => s.Provider == CloudProviderKind.Dropbox && !s.IsConnected);
-        Assert.Contains(statuses, s => s.Provider == CloudProviderKind.OneDrive && !s.IsConnected);
+        CloudAccountStatus single = Assert.Single(statuses);
+        Assert.Equal(CloudProviderKind.GoogleDrive, single.Provider);
+        Assert.False(single.IsConnected);
         Assert.Equal(CloudProviderKind.None, await cloudService.GetActiveProviderKindAsync());
 
         // Save OAuth config and verify round-trip
@@ -101,11 +102,11 @@ public sealed class CloudProvidersAndSecurityTests : IAsyncLifetime
         CloudOAuthOptions loaded = await cloudService.GetOAuthConfigurationAsync();
         Assert.Equal("test-google-client-id", loaded.GoogleClientId);
 
-        // Clear and verify explicit error when ClientId is missing
+        // Clear and verify explicit error when Google ClientId is missing
         await cloudService.SaveOAuthConfigurationAsync(new CloudOAuthOptions());
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FOXYNOTES_DROPBOX_APP_KEY")))
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FOXYNOTES_GOOGLE_CLIENT_ID")))
         {
-            await Assert.ThrowsAsync<DomainException>(() => cloudService.ConnectAsync(CloudProviderKind.Dropbox));
+            await Assert.ThrowsAsync<DomainException>(() => cloudService.ConnectAsync(CloudProviderKind.GoogleDrive));
         }
     }
 
@@ -201,6 +202,59 @@ public sealed class CloudProvidersAndSecurityTests : IAsyncLifetime
                 maxAttempts: 4));
 
         Assert.Equal(1, nonTransientAttempts);
+    }
+
+    [Fact]
+    public void GoogleDrive_WorkspaceRoot_And_TokenErrorHelpers_Should_BeConfiguredCorrectly()
+    {
+        Assert.Equal("FoxyNotes Files", CloudPathHelper.WorkspaceRootFolder);
+        Assert.Contains("notebooks", CloudPathHelper.StandardDirectories);
+        Assert.Contains("notes", CloudPathHelper.StandardDirectories);
+
+        Assert.True(GoogleDriveCloudStorageProvider.HasDrivePermissionScope("openid https://www.googleapis.com/auth/drive.file"));
+        Assert.False(GoogleDriveCloudStorageProvider.HasDrivePermissionScope("openid email"));
+
+        DomainException missingSecretErr = GoogleDriveCloudStorageProvider.MapGoogleTokenError(
+            HttpStatusCode.BadRequest,
+            """{"error":"invalid_request","error_description":"client_secret is missing."}""");
+        Assert.Contains("Client Secret", missingSecretErr.Message, StringComparison.OrdinalIgnoreCase);
+
+        DomainException invalidClientErr = GoogleDriveCloudStorageProvider.MapGoogleTokenError(
+            HttpStatusCode.Unauthorized,
+            """{"error":"invalid_client","error_description":"The OAuth client was not found."}""");
+        Assert.Contains("Google Cloud Console", invalidClientErr.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task LoopbackOAuthListener_Should_Ignore_Preconnect_And_Favicon_Before_Callback()
+    {
+        int port = LoopbackOAuthListener.GetAvailableLoopbackPort();
+        string redirectUri = $"http://127.0.0.1:{port}/callback/";
+        string expectedState = PkceHelper.GenerateStateToken();
+        using var http = new HttpClient();
+
+        TcpClient? idlePreconnect = null;
+        HttpResponseMessage? faviconResp = null;
+        Task<HttpResponseMessage>? callbackTask = null;
+
+        OAuthCallbackResult result = await LoopbackOAuthListener.WaitForCallbackAsync(
+            redirectUri,
+            expectedState,
+            TimeSpan.FromSeconds(10),
+            async _ =>
+            {
+                idlePreconnect = new TcpClient();
+                await idlePreconnect.ConnectAsync(IPAddress.Loopback, port);
+                faviconResp = await http.GetAsync($"http://127.0.0.1:{port}/favicon.ico");
+                callbackTask = http.GetAsync($"{redirectUri}?code=google-auth-ok&state={expectedState}");
+            },
+            new Uri("https://accounts.google.com/o/oauth2/v2/auth"),
+            CancellationToken.None);
+
+        idlePreconnect?.Dispose();
+        Assert.Equal("google-auth-ok", result.Code);
+        Assert.Equal(HttpStatusCode.NoContent, faviconResp!.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await callbackTask!).StatusCode);
     }
 
     private sealed class NoOpBrowserLauncher : IBrowserAuthLauncher

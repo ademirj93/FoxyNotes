@@ -19,8 +19,6 @@ public static class DependencyInjection
                 initialOptions));
 
         services.AddSingleton<ICloudStorageProvider, GoogleDriveCloudStorageProvider>();
-        services.AddSingleton<ICloudStorageProvider, DropboxCloudStorageProvider>();
-        services.AddSingleton<ICloudStorageProvider, OneDriveCloudStorageProvider>();
 
         services.AddScoped<ICloudAccountService, CloudAccountService>();
 

@@ -5,6 +5,7 @@ using FoxyNotes.Application.Services;
 using FoxyNotes.CloudProviders;
 using FoxyNotes.Domain.Entities;
 using FoxyNotes.Infrastructure;
+using FoxyNotes.Infrastructure.Configuration;
 using FoxyNotes.Infrastructure.Storage;
 using FoxyNotes.Infrastructure.Updates;
 using FoxyNotes.Sync;
@@ -151,6 +152,38 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
         Assert.NotNull(picture);
         Assert.True(picture!.CullRect.Width > 0);
         Assert.True(picture.CullRect.Height > 0);
+
+        string icoPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "FoxyNotes.UI", "Assets", "foxynotes-icon.ico"));
+        Assert.True(File.Exists(icoPath));
+        byte[] icoHeader = File.ReadAllBytes(icoPath).Take(4).ToArray();
+        Assert.Equal(new byte[] { 0x00, 0x00, 0x01, 0x00 }, icoHeader);
+    }
+
+    [Fact]
+    public async Task DeploymentConfigLoader_Should_Load_OAuth_And_UpdateUrl_FromJson()
+    {
+        string cfgDir = Path.Combine(_tempRoot, "cfg");
+        Directory.CreateDirectory(cfgDir);
+
+        string json = """
+        {
+          "updateManifestUrl": "https://github.com/test/FoxyNotes/releases/latest/download/manifest.json",
+          "oauth": {
+            "googleClientId": "test-google-id",
+            "googleClientSecret": "test-google-secret"
+          }
+        }
+        """;
+        await File.WriteAllTextAsync(Path.Combine(cfgDir, "foxynotes.config.json"), json);
+
+        (AppUpdateOptions updateOpts, CloudOAuthOptions oauthOpts) = FoxyNotesDeploymentConfigLoader.Load(cfgDir);
+
+        Assert.Equal("https://github.com/test/FoxyNotes/releases/latest/download/manifest.json", updateOpts.DefaultManifestUrl);
+        Assert.Equal("test-google-id", oauthOpts.GoogleClientId);
+        Assert.Equal("test-google-secret", oauthOpts.GoogleClientSecret);
+
+        (AppUpdateOptions fallbackOpts, _) = FoxyNotesDeploymentConfigLoader.Load(Path.Combine(_tempRoot, "missing-dir"));
+        Assert.Equal(FoxyNotesDeploymentConfigLoader.OfficialGitHubUpdateManifestUrl, fallbackOpts.DefaultManifestUrl);
     }
 
     private sealed class RecordingShareService : IShareContentService

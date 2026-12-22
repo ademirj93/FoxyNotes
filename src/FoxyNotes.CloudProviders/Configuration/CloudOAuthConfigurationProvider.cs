@@ -48,15 +48,7 @@ internal sealed class CloudOAuthConfigurationProvider : ICloudOAuthConfiguration
             GoogleClientSecret = FirstNonEmpty(
                 persisted?.GoogleClientSecret,
                 Environment.GetEnvironmentVariable("FOXYNOTES_GOOGLE_CLIENT_SECRET"),
-                _initialOptions.GoogleClientSecret),
-            DropboxAppKey = FirstNonEmpty(
-                persisted?.DropboxAppKey,
-                Environment.GetEnvironmentVariable("FOXYNOTES_DROPBOX_APP_KEY"),
-                _initialOptions.DropboxAppKey),
-            OneDriveClientId = FirstNonEmpty(
-                persisted?.OneDriveClientId,
-                Environment.GetEnvironmentVariable("FOXYNOTES_ONEDRIVE_CLIENT_ID"),
-                _initialOptions.OneDriveClientId)
+                _initialOptions.GoogleClientSecret)
         };
     }
 
@@ -66,9 +58,7 @@ internal sealed class CloudOAuthConfigurationProvider : ICloudOAuthConfiguration
         var sanitized = new CloudOAuthOptions
         {
             GoogleClientId = TrimOrNull(options.GoogleClientId),
-            GoogleClientSecret = TrimOrNull(options.GoogleClientSecret),
-            DropboxAppKey = TrimOrNull(options.DropboxAppKey),
-            OneDriveClientId = TrimOrNull(options.OneDriveClientId)
+            GoogleClientSecret = TrimOrNull(options.GoogleClientSecret)
         };
 
         string json = JsonSerializer.Serialize(sanitized, JsonOptions);

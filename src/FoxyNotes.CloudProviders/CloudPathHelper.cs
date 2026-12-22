@@ -4,7 +4,7 @@ namespace FoxyNotes.CloudProviders;
 
 internal static class CloudPathHelper
 {
-    public const string WorkspaceRootFolder = "FoxyNotes";
+    public const string WorkspaceRootFolder = "FoxyNotes Files";
 
     public static readonly IReadOnlyList<string> StandardDirectories =
     [

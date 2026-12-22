@@ -17,6 +17,8 @@ public sealed class RichBlockTextPresenter : SelectableTextBlock
     public static readonly StyledProperty<string> EmptyPlaceholderProperty =
         AvaloniaProperty.Register<RichBlockTextPresenter, string>(nameof(EmptyPlaceholder), "Escreva algo...");
 
+    private bool _needsRebuild = true;
+
     public RichBlockTextPresenter()
     {
         TextWrapping = TextWrapping.Wrap;
@@ -57,6 +59,16 @@ public sealed class RichBlockTextPresenter : SelectableTextBlock
     {
         base.OnPropertyChanged(change);
 
+        if (change.Property == IsVisibleProperty)
+        {
+            if (IsVisible && _needsRebuild)
+            {
+                RebuildInlines();
+            }
+
+            return;
+        }
+
         if (change.Property == RunsProperty ||
             change.Property == IsStrikedOutProperty ||
             change.Property == EmptyPlaceholderProperty ||
@@ -64,11 +76,26 @@ public sealed class RichBlockTextPresenter : SelectableTextBlock
             change.Property == FontWeightProperty ||
             change.Property == ForegroundProperty)
         {
+            if (!IsVisible)
+            {
+                _needsRebuild = true;
+                return;
+            }
+
             RebuildInlines();
         }
     }
 
-    private void OnThemeChanged(object? sender, EventArgs e) => RebuildInlines();
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (!IsVisible)
+        {
+            _needsRebuild = true;
+            return;
+        }
+
+        RebuildInlines();
+    }
 
     private void RebuildInlines()
     {
@@ -77,6 +104,7 @@ public sealed class RichBlockTextPresenter : SelectableTextBlock
             return;
         }
 
+        _needsRebuild = false;
         Inlines.Clear();
 
         IReadOnlyList<TextRun>? runs = Runs;
@@ -139,19 +167,19 @@ public sealed class RichBlockTextPresenter : SelectableTextBlock
                 inlineRun.Background = codeBgBrush;
             }
 
-            var decorations = new TextDecorationCollection();
-            if (run.IsUnderline)
+            if (run.IsUnderline || run.IsStrikethrough || IsStrikedOut)
             {
-                decorations.AddRange(global::Avalonia.Media.TextDecorations.Underline);
-            }
+                var decorations = new TextDecorationCollection();
+                if (run.IsUnderline)
+                {
+                    decorations.AddRange(global::Avalonia.Media.TextDecorations.Underline);
+                }
 
-            if (run.IsStrikethrough || IsStrikedOut)
-            {
-                decorations.AddRange(global::Avalonia.Media.TextDecorations.Strikethrough);
-            }
+                if (run.IsStrikethrough || IsStrikedOut)
+                {
+                    decorations.AddRange(global::Avalonia.Media.TextDecorations.Strikethrough);
+                }
 
-            if (decorations.Count > 0)
-            {
                 inlineRun.TextDecorations = decorations;
             }
 

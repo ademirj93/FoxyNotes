@@ -98,7 +98,7 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
             "code_challenge_method=S256",
             $"state={Uri.EscapeDataString(state)}",
             "access_type=offline",
-            "prompt=consent"
+            "prompt=select_account consent"
         ]);
 
         var authorizeUri = new Uri($"https://accounts.google.com/o/oauth2/v2/auth?{query}");
@@ -123,6 +123,13 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
             throw new DomainException("O provedor Google não retornou um refresh token válido.");
         }
 
+        if (!HasDrivePermissionScope(tokenPayload.Scope))
+        {
+            await TryRevokeTokenBestEffortAsync(tokenPayload.RefreshToken, CancellationToken.None).ConfigureAwait(false);
+            throw new DomainException(
+                "Permissão de acesso ao Google Drive não concedida. Na tela de consentimento da Google, marque a caixa de acesso aos arquivos do app e tente novamente.");
+        }
+
         var stored = new GoogleStoredTokens(
             tokenPayload.AccessToken,
             tokenPayload.RefreshToken,
@@ -131,24 +138,40 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
             null,
             _clock.UtcNow);
 
-        await SaveTokensAsync(stored, ct).ConfigureAwait(false);
-
-        using DriveService drive = CreateDriveService(config);
-        AboutResource.GetRequest aboutReq = drive.About.Get();
-        aboutReq.Fields = "user(displayName,emailAddress)";
-        Google.Apis.Drive.v3.Data.About about = await ExecuteWithRetryAsync(
-            token => aboutReq.ExecuteAsync(token),
-            ct).ConfigureAwait(false);
-
-        stored = stored with
+        // Validate Drive API access and immediately ensure the 'FoxyNotes Files' workspace folder
+        // BEFORE persisting tokens, so failed permissions never leave half-connected credentials on disk.
+        try
         {
-            AccountEmail = about.User?.EmailAddress,
-            DisplayName = about.User?.DisplayName
-        };
-        await SaveTokensAsync(stored, ct).ConfigureAwait(false);
-        _folderIdCache.Clear();
+            using DriveService drive = CreateTransientDriveService(stored.AccessToken);
+            AboutResource.GetRequest aboutReq = drive.About.Get();
+            aboutReq.Fields = "user(displayName,emailAddress)";
+            Google.Apis.Drive.v3.Data.About about = await ExecuteWithRetryAsync(
+                token => aboutReq.ExecuteAsync(token),
+                ct).ConfigureAwait(false);
 
-        _logger.LogInformation("Connected Google Drive account successfully.");
+            await EnsureFolderStructureWithServiceAsync(drive, ct).ConfigureAwait(false);
+
+            stored = stored with
+            {
+                AccountEmail = about.User?.EmailAddress,
+                DisplayName = about.User?.DisplayName
+            };
+        }
+        catch (GoogleApiException ex)
+        {
+            _folderIdCache.Clear();
+            await TryRevokeTokenBestEffortAsync(tokenPayload.RefreshToken, CancellationToken.None).ConfigureAwait(false);
+            throw MapGoogleApiException(ex);
+        }
+        catch
+        {
+            _folderIdCache.Clear();
+            await TryRevokeTokenBestEffortAsync(tokenPayload.RefreshToken, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+
+        await SaveTokensAsync(stored, ct).ConfigureAwait(false);
+        _logger.LogInformation("Connected Google Drive account and ensured workspace folder '{RootFolder}' successfully.", CloudPathHelper.WorkspaceRootFolder);
         return new CloudAccountStatus(ProviderKind, true, stored.AccountEmail, stored.DisplayName, stored.ConnectedAt);
     }
 
@@ -157,16 +180,7 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
         GoogleStoredTokens? tokens = await LoadTokensAsync(ct).ConfigureAwait(false);
         if (tokens is not null && !string.IsNullOrWhiteSpace(tokens.RefreshToken))
         {
-            try
-            {
-                using var content = new FormUrlEncodedContent(
-                    [new KeyValuePair<string, string>("token", tokens.RefreshToken)]);
-                await _httpClient.PostAsync("https://oauth2.googleapis.com/revoke", content, ct).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Best-effort Google token revocation failed during disconnect.");
-            }
+            await TryRevokeTokenBestEffortAsync(tokens.RefreshToken, ct).ConfigureAwait(false);
         }
 
         await _credentialStore.RemoveSecretAsync(TokenSecretKey, ct).ConfigureAwait(false);
@@ -176,7 +190,19 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
 
     public async Task EnsureFolderStructureAsync(CancellationToken ct = default)
     {
-        using DriveService drive = await CreateAuthenticatedDriveServiceAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using DriveService drive = await CreateAuthenticatedDriveServiceAsync(ct).ConfigureAwait(false);
+            await EnsureFolderStructureWithServiceAsync(drive, ct).ConfigureAwait(false);
+        }
+        catch (GoogleApiException ex)
+        {
+            throw MapGoogleApiException(ex);
+        }
+    }
+
+    private async Task EnsureFolderStructureWithServiceAsync(DriveService drive, CancellationToken ct)
+    {
         await EnsureDirectoryPathAsync(drive, string.Empty, ct).ConfigureAwait(false);
 
         foreach (string dir in CloudPathHelper.StandardDirectories)
@@ -313,6 +339,33 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
         byte[] bytes = buffered.ToArray();
 
         using DriveService drive = await CreateAuthenticatedDriveServiceAsync(ct).ConfigureAwait(false);
+        DriveFile uploaded;
+        try
+        {
+            uploaded = await UploadCoreAsync(drive, normalized, parentDir, fileName, bytes, contentType, expectedETagOrRev, ct)
+                .ConfigureAwait(false);
+        }
+        catch (GoogleApiException ex) when (ex.HttpStatusCode == HttpStatusCode.NotFound)
+        {
+            // Cached folder IDs may become stale if a user removes/recreates folders externally in Drive.
+            _folderIdCache.Clear();
+            uploaded = await UploadCoreAsync(drive, normalized, parentDir, fileName, bytes, contentType, expectedETagOrRev, ct)
+                .ConfigureAwait(false);
+        }
+
+        return new CloudUploadResult(normalized, uploaded.Id, BuildVersionTag(uploaded), uploaded.Size ?? bytes.LongLength);
+    }
+
+    private async Task<DriveFile> UploadCoreAsync(
+        DriveService drive,
+        string normalized,
+        string parentDir,
+        string fileName,
+        byte[] bytes,
+        string contentType,
+        string? expectedETagOrRev,
+        CancellationToken ct)
+    {
         string parentId = await EnsureDirectoryPathAsync(drive, parentDir, ct).ConfigureAwait(false);
         DriveFile? existing = await FindChildByNameAsync(drive, parentId, fileName, isFolder: false, ct).ConfigureAwait(false);
 
@@ -326,7 +379,7 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
             }
         }
 
-        DriveFile uploaded = await ExecuteWithRetryAsync(async token =>
+        return await ExecuteWithRetryAsync(async token =>
         {
             using var uploadStream = new MemoryStream(bytes, writable: false);
             if (existing is null)
@@ -360,8 +413,6 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
                 return req.ResponseBody ?? throw new InvalidOperationException("Google Drive update returned empty response.");
             }
         }, ct).ConfigureAwait(false);
-
-        return new CloudUploadResult(normalized, uploaded.Id, BuildVersionTag(uploaded), uploaded.Size ?? bytes.LongLength);
     }
 
     public async Task DeleteFileAsync(string relativePath, string? expectedETagOrRev = null, CancellationToken ct = default)
@@ -406,8 +457,70 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
         new(new BaseClientService.Initializer
         {
             ApplicationName = "FoxyNotes",
-            HttpClientInitializer = new GoogleBearerInitializer(this, config)
+            HttpClientInitializer = new GoogleBearerInitializer((forceRefresh, ct) => EnsureValidAccessTokenAsync(config, forceRefresh, ct))
         });
+
+    private static DriveService CreateTransientDriveService(string accessToken) =>
+        new(new BaseClientService.Initializer
+        {
+            ApplicationName = "FoxyNotes",
+            HttpClientInitializer = new GoogleBearerInitializer((_, _) => Task.FromResult(accessToken))
+        });
+
+    private async Task TryRevokeTokenBestEffortAsync(string token, CancellationToken ct)
+    {
+        try
+        {
+            using var content = new FormUrlEncodedContent([new KeyValuePair<string, string>("token", token)]);
+            await _httpClient.PostAsync("https://oauth2.googleapis.com/revoke", content, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Best-effort Google token revocation failed.");
+        }
+    }
+
+    internal static bool HasDrivePermissionScope(string? grantedScope)
+    {
+        if (string.IsNullOrWhiteSpace(grantedScope))
+        {
+            return true;
+        }
+
+        string[] scopes = grantedScope.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return scopes.Any(s =>
+            string.Equals(s, DriveScope, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(s, "https://www.googleapis.com/auth/drive", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static DomainException MapGoogleApiException(GoogleApiException ex)
+    {
+        string reason = ex.Error?.Errors?.FirstOrDefault()?.Reason ?? string.Empty;
+        string detail = ex.Error?.Message ?? ex.Message;
+
+        if (ex.HttpStatusCode == HttpStatusCode.Unauthorized)
+        {
+            return new DomainException("Autorização do Google Drive expirada ou revogada. Desconecte e conecte sua conta Google novamente.", ex);
+        }
+
+        if (ex.HttpStatusCode == HttpStatusCode.Forbidden)
+        {
+            if (string.Equals(reason, "accessNotConfigured", StringComparison.OrdinalIgnoreCase) ||
+                detail.Contains("has not been used in project", StringComparison.OrdinalIgnoreCase) ||
+                detail.Contains("Drive API", StringComparison.OrdinalIgnoreCase))
+            {
+                return new DomainException("A API 'Google Drive API' não está ativada no seu projeto do Google Cloud Console. Ative-a e tente conectar novamente.", ex);
+            }
+
+            if (string.Equals(reason, "insufficientPermissions", StringComparison.OrdinalIgnoreCase) ||
+                detail.Contains("insufficient", StringComparison.OrdinalIgnoreCase))
+            {
+                return new DomainException("Permissões insuficientes no Google Drive. Reconecte a conta Google e marque a autorização de acesso aos arquivos do app.", ex);
+            }
+        }
+
+        return new DomainException($"Erro ao acessar o Google Drive (HTTP {(int)ex.HttpStatusCode}): {detail}", ex);
+    }
 
     private async Task<string> EnsureValidAccessTokenAsync(CloudOAuthOptions config, bool forceRefresh, CancellationToken ct)
     {
@@ -500,11 +613,54 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
         string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            throw new DomainException($"Falha na autenticação OAuth do Google Drive (HTTP {(int)response.StatusCode}).");
+            throw MapGoogleTokenError(response.StatusCode, body);
         }
 
         return JsonSerializer.Deserialize<GoogleTokenResponse>(body, JsonOptions)
             ?? throw new DomainException("Resposta de token OAuth inválida do Google Drive.");
+    }
+
+    internal static DomainException MapGoogleTokenError(HttpStatusCode statusCode, string body)
+    {
+        GoogleOAuthErrorResponse? err = null;
+        try
+        {
+            err = JsonSerializer.Deserialize<GoogleOAuthErrorResponse>(body, JsonOptions);
+        }
+        catch
+        {
+        }
+
+        string code = err?.Error ?? string.Empty;
+        string desc = err?.ErrorDescription ?? string.Empty;
+
+        if (string.Equals(code, "invalid_client", StringComparison.OrdinalIgnoreCase))
+        {
+            return new DomainException(
+                "Google Client ID ou Google Client Secret inválidos. Confira a credencial no Google Cloud Console.");
+        }
+
+        if (string.Equals(code, "redirect_uri_mismatch", StringComparison.OrdinalIgnoreCase))
+        {
+            return new DomainException(
+                "Redirect URI rejeitado pelo Google. Certifique-se de que o Client ID OAuth no Google Cloud é do tipo 'App para computador (Desktop app)'.");
+        }
+
+        if (string.Equals(code, "invalid_request", StringComparison.OrdinalIgnoreCase) &&
+            desc.Contains("client_secret", StringComparison.OrdinalIgnoreCase))
+        {
+            return new DomainException(
+                "O Google exigiu o Google Client Secret desta credencial Desktop. Preencha também a Chave secreta do cliente nas configurações OAuth.");
+        }
+
+        if (string.Equals(code, "invalid_grant", StringComparison.OrdinalIgnoreCase))
+        {
+            return new DomainException(
+                "A autorização do Google Drive expirou ou foi revogada. Conecte sua conta Google novamente.");
+        }
+
+        string detail = string.IsNullOrWhiteSpace(code) ? $"HTTP {(int)statusCode}" : $"HTTP {(int)statusCode} ({code})";
+        return new DomainException($"Falha na autenticação OAuth do Google Drive ({detail}).");
     }
 
     private async Task<string> EnsureDirectoryPathAsync(DriveService drive, string relativeDir, CancellationToken ct)
@@ -619,6 +775,7 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
     {
         FilesResource.ListRequest req = drive.Files.List();
         req.Q = $"name = '{EscapeQueryValue(CloudPathHelper.WorkspaceRootFolder)}' and mimeType = '{FolderMimeType}' and 'root' in parents and trashed = false";
+        req.OrderBy = "createdTime asc";
         req.Fields = "files(id, name)";
         req.PageSize = 1;
         Google.Apis.Drive.v3.Data.FileList list = await ExecuteWithRetryAsync(token => req.ExecuteAsync(token), ct).ConfigureAwait(false);
@@ -687,13 +844,11 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
 
     private sealed class GoogleBearerInitializer : IConfigurableHttpClientInitializer, IHttpExecuteInterceptor, IHttpUnsuccessfulResponseHandler
     {
-        private readonly GoogleDriveCloudStorageProvider _owner;
-        private readonly CloudOAuthOptions _config;
+        private readonly Func<bool, CancellationToken, Task<string>> _tokenResolver;
 
-        public GoogleBearerInitializer(GoogleDriveCloudStorageProvider owner, CloudOAuthOptions config)
+        public GoogleBearerInitializer(Func<bool, CancellationToken, Task<string>> tokenResolver)
         {
-            _owner = owner;
-            _config = config;
+            _tokenResolver = tokenResolver;
         }
 
         public void Initialize(ConfigurableHttpClient httpClient)
@@ -704,7 +859,7 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
 
         public async Task InterceptAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            string token = await _owner.EnsureValidAccessTokenAsync(_config, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+            string token = await _tokenResolver(false, cancellationToken).ConfigureAwait(false);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 
@@ -715,7 +870,7 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
                 return false;
             }
 
-            string token = await _owner.EnsureValidAccessTokenAsync(_config, forceRefresh: true, args.CancellationToken).ConfigureAwait(false);
+            string token = await _tokenResolver(true, args.CancellationToken).ConfigureAwait(false);
             args.Request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             return true;
         }
@@ -739,5 +894,17 @@ internal sealed class GoogleDriveCloudStorageProvider : ICloudStorageProvider, I
 
         [JsonPropertyName("expires_in")]
         public int ExpiresIn { get; init; }
+
+        [JsonPropertyName("scope")]
+        public string? Scope { get; init; }
+    }
+
+    private sealed class GoogleOAuthErrorResponse
+    {
+        [JsonPropertyName("error")]
+        public string? Error { get; init; }
+
+        [JsonPropertyName("error_description")]
+        public string? ErrorDescription { get; init; }
     }
 }

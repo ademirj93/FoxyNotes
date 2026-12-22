@@ -8,10 +8,13 @@ using Avalonia.Android;
 using FoxyNotes.Android.Services;
 using FoxyNotes.Application;
 using FoxyNotes.Application.Abstractions;
+using FoxyNotes.Application.Models;
 using FoxyNotes.Application.Services;
 using FoxyNotes.CloudProviders;
 using FoxyNotes.Domain.Documents;
 using FoxyNotes.Infrastructure;
+using FoxyNotes.Infrastructure.Configuration;
+using FoxyNotes.Infrastructure.Updates;
 using FoxyNotes.Sync;
 using FoxyNotes.UI;
 using FoxyNotes.UI.ViewModels;
@@ -136,9 +139,11 @@ public sealed class MainActivity : AvaloniaMainActivity<App>
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Information));
 
+        (AppUpdateOptions updateOptions, CloudOAuthOptions oauthOptions) = FoxyNotesDeploymentConfigLoader.Load();
+
         services.AddApplication();
-        services.AddInfrastructure();
-        services.AddCloudProviders();
+        services.AddInfrastructure(updateOptions: updateOptions);
+        services.AddCloudProviders(oauthOptions);
         services.AddSync();
         services.AddSingleton<IShareContentService, AndroidShareContentService>();
         services.AddUI();

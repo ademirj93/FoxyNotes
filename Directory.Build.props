@@ -12,4 +12,11 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="FoxyNotes.UpdateManifestUrl" Value="$(FoxyNotesUpdateManifestUrl)" Condition="'$(FoxyNotesUpdateManifestUrl)' != ''" />
+    <AssemblyMetadata Include="FoxyNotes.GoogleClientId" Value="$(FoxyNotesGoogleClientId)" Condition="'$(FoxyNotesGoogleClientId)' != ''" />
+    <AssemblyMetadata Include="FoxyNotes.DropboxAppKey" Value="$(FoxyNotesDropboxAppKey)" Condition="'$(FoxyNotesDropboxAppKey)' != ''" />
+    <AssemblyMetadata Include="FoxyNotes.OneDriveClientId" Value="$(FoxyNotesOneDriveClientId)" Condition="'$(FoxyNotesOneDriveClientId)' != ''" />
+  </ItemGroup>
 </Project>
