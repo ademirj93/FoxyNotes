@@ -2,6 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:FoxyNotes.UI.ViewModels"
              xmlns:views="using:FoxyNotes.UI.Views"
+             xmlns:models="using:FoxyNotes.Application.Models"
+             xmlns:conv="using:FoxyNotes.UI.Converters"
              xmlns:controls="using:FoxyNotes.UI.Controls"
              xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
              x:Class="FoxyNotes.UI.Views.MobileShellView"
@@ -89,7 +91,9 @@
                      Padding="12,9" />
           </Border>
 
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <ScrollViewer Grid.Row="1"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="14,0,14,90" Spacing="10">
               <Border IsVisible="{Binding Shell.HasNoNotes}"
                       Background="{DynamicResource CardBackgroundBrush}"
@@ -106,38 +110,59 @@
               <ItemsControl ItemsSource="{Binding Shell.Notes}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:NoteListItemViewModel">
-                    <Button Classes="mobile-card"
-                            Margin="0,0,0,8"
-                            Click="OnMobileNoteClicked">
-                      <StackPanel Spacing="5">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                          <controls:IconGlyphControl Grid.Column="0"
-                                                     IconKey="{Binding IconKey}"
-                                                     IconType="{Binding IconType}"
-                                                     GlyphSize="16" />
-                          <TextBlock Grid.Column="1"
-                                     Text="{Binding DisplayTitle}"
-                                     FontSize="15"
-                                     FontWeight="SemiBold"
-                                     TextTrimming="CharacterEllipsis"
-                                     Foreground="{DynamicResource TextPrimaryBrush}" />
-                          <controls:IconGlyphControl Grid.Column="2"
-                                                     IsVisible="{Binding IsFavorite}"
-                                                     IconKey="star-fill"
-                                                     IconType="BootstrapIcon"
-                                                     GlyphSize="13"
-                                                     Foreground="{DynamicResource AccentPrimaryBrush}" />
+                    <controls:SwipeHoldActionCard CanDelete="True"
+                                                  CardTapped="OnMobileNoteTapped"
+                                                  DeleteRequested="OnMobileNoteDeleteRequested"
+                                                  LongPressRequested="OnMobileNoteLongPressed">
+                      <controls:SwipeHoldActionCard.CardContent>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                          <StackPanel Grid.Column="0" Spacing="5">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                              <controls:IconGlyphControl Grid.Column="0"
+                                                         IconKey="{Binding IconKey}"
+                                                         IconType="{Binding IconType}"
+                                                         GlyphSize="16" />
+                              <TextBlock Grid.Column="1"
+                                         Text="{Binding DisplayTitle}"
+                                         FontSize="15"
+                                         FontWeight="SemiBold"
+                                         TextTrimming="CharacterEllipsis"
+                                         Foreground="{DynamicResource TextPrimaryBrush}" />
+                              <controls:IconGlyphControl Grid.Column="2"
+                                                         IsVisible="{Binding IsFavorite}"
+                                                         IconKey="star-fill"
+                                                         IconType="BootstrapIcon"
+                                                         GlyphSize="13"
+                                                         Foreground="{DynamicResource AccentPrimaryBrush}" />
+                            </Grid>
+                            <TextBlock Text="{Binding PlainTextPreview}"
+                                       FontSize="13"
+                                       MaxLines="2"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="{Binding NotebookName}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}" />
+                          </StackPanel>
+
+                          <Button Grid.Column="1"
+                                  Content="⋯"
+                                  ToolTip.Tip="Menu de interação"
+                                  Background="Transparent"
+                                  BorderThickness="0"
+                                  CornerRadius="8"
+                                  Width="34"
+                                  Height="34"
+                                  FontSize="16"
+                                  Padding="0"
+                                  VerticalAlignment="Center"
+                                  HorizontalContentAlignment="Center"
+                                  VerticalContentAlignment="Center"
+                                  Foreground="{DynamicResource TextSecondaryBrush}"
+                                  Click="OnMobileNoteMenuClicked" />
                         </Grid>
-                        <TextBlock Text="{Binding PlainTextPreview}"
-                                   FontSize="13"
-                                   MaxLines="2"
-                                   TextTrimming="CharacterEllipsis"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <TextBlock Text="{Binding NotebookName}"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}" />
-                      </StackPanel>
-                    </Button>
+                      </controls:SwipeHoldActionCard.CardContent>
+                    </controls:SwipeHoldActionCard>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
@@ -146,7 +171,9 @@
         </Grid>
 
         <!-- Aba 2: Cadernos -->
-        <ScrollViewer IsVisible="{Binding ShowNotebooksStage}" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer IsVisible="{Binding ShowNotebooksStage}"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="14,12,14,90" Spacing="10">
             <Button Content="+ Novo caderno"
                     Command="{Binding Shell.CreateNewNotebookCommand}"
@@ -161,21 +188,45 @@
             <ItemsControl ItemsSource="{Binding Shell.Notebooks}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:NotebookNavItemViewModel">
-                  <Button Classes="mobile-card"
-                          Margin="0,0,0,8"
-                          Click="OnMobileNotebookClicked">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                      <controls:IconGlyphControl Grid.Column="0"
-                                                 IconKey="{Binding IconKey}"
-                                                 IconType="{Binding IconType}"
-                                                 GlyphSize="18" />
-                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding NoteCount, StringFormat='{}{0} nota(s)'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                      </StackPanel>
-                      <controls:IconGlyphControl Grid.Column="2" IconKey="chevron-right" IconType="BootstrapIcon" GlyphSize="14" />
-                    </Grid>
-                  </Button>
+                  <controls:SwipeHoldActionCard CanDelete="{Binding CanModifyLifecycle}"
+                                                CardTapped="OnMobileNotebookTapped"
+                                                DeleteRequested="OnMobileNotebookDeleteRequested"
+                                                LongPressRequested="OnMobileNotebookLongPressed">
+                    <controls:SwipeHoldActionCard.CardContent>
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
+                        <Border Grid.Column="0"
+                                Width="9"
+                                Height="9"
+                                CornerRadius="5"
+                                VerticalAlignment="Center"
+                                Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
+                        <controls:IconGlyphControl Grid.Column="1"
+                                                   IconKey="{Binding IconKey}"
+                                                   IconType="{Binding IconType}"
+                                                   GlyphSize="18" />
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                          <TextBlock Text="{Binding NoteCount, StringFormat='{}{0} nota(s)'}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="3"
+                                Content="⋯"
+                                ToolTip.Tip="Menu de interação"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                CornerRadius="8"
+                                Width="34"
+                                Height="34"
+                                FontSize="16"
+                                Padding="0"
+                                VerticalAlignment="Center"
+                                HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center"
+                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                Click="OnMobileNotebookMenuClicked" />
+                        <controls:IconGlyphControl Grid.Column="4" IconKey="chevron-right" IconType="BootstrapIcon" GlyphSize="14" />
+                      </Grid>
+                    </controls:SwipeHoldActionCard.CardContent>
+                  </controls:SwipeHoldActionCard>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -355,6 +406,243 @@
       </Border>
 
       <controls:NoteEditorControl Grid.Row="1" DataContext="{Binding Shell.Editor}" />
+    </Grid>
+
+    <!-- OVERLAY 1: MENU DE CONTEXTO MOBILE (Pressionar e segurar) -->
+    <Grid IsVisible="{Binding IsActionSheetOpen}" Background="#80000000">
+      <Border VerticalAlignment="Bottom"
+              Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,1,0,0"
+              CornerRadius="18,18,0,0"
+              Padding="20,16,20,24">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="2" Margin="0,0,0,4">
+            <TextBlock Text="{Binding ActionSheetTitle}"
+                       FontSize="16"
+                       FontWeight="Bold"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="{Binding ActionSheetSubtitle}"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+
+          <Button Command="{Binding DuplicateContextTargetCommand}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="10"
+                  Padding="14,12"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <controls:IconGlyphControl IconKey="collection" IconType="BootstrapIcon" GlyphSize="16" VerticalAlignment="Center" />
+              <TextBlock Text="Criar uma cópia" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Command="{Binding OpenMoveSheetFromContextCommand}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="10"
+                  Padding="14,12"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <controls:IconGlyphControl IconKey="folder2-open" IconType="BootstrapIcon" GlyphSize="16" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding MoveActionLabel}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button IsVisible="{Binding CanDeleteContextTarget}"
+                  Command="{Binding RequestDeleteFromActionSheetCommand}"
+                  Background="{DynamicResource DangerSoftBrush}"
+                  CornerRadius="10"
+                  Padding="14,12"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <controls:IconGlyphControl IconKey="trash" IconType="BootstrapIcon" GlyphSize="16" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="Excluir" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Content="Cancelar"
+                  Command="{Binding CloseOverlaysCommand}"
+                  Background="Transparent"
+                  CornerRadius="10"
+                  Padding="14,10"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- OVERLAY 2: SELECIONAR CADERNO DE DESTINO (MOVER) -->
+    <Grid IsVisible="{Binding IsMoveSheetOpen}" Background="#80000000">
+      <Border VerticalAlignment="Bottom"
+              MaxHeight="420"
+              Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,1,0,0"
+              CornerRadius="18,18,0,0"
+              Padding="20,16,20,24">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+          <TextBlock Grid.Row="0"
+                     Text="{Binding MoveSheetTitle}"
+                     FontSize="16"
+                     FontWeight="Bold"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="8">
+              <TextBlock IsVisible="{Binding !HasMoveTargets}"
+                         Text="Nenhum outro caderno ativo disponível."
+                         FontSize="13"
+                         Foreground="{DynamicResource TextMutedBrush}" />
+
+              <ItemsControl IsVisible="{Binding HasMoveTargets}" ItemsSource="{Binding AvailableMoveTargets}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:NotebookSummaryDto">
+                    <Button Margin="0,0,0,8"
+                            Padding="14,11"
+                            CornerRadius="10"
+                            Background="{DynamicResource SurfaceSubtleBrush}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            Click="OnMobileMoveTargetClicked">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
+                        <Border Grid.Column="0"
+                                Width="9"
+                                Height="9"
+                                CornerRadius="5"
+                                VerticalAlignment="Center"
+                                Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
+                        <controls:IconGlyphControl Grid.Column="1" IconKey="{Binding IconKey}" IconType="{Binding IconType}" GlyphSize="16" />
+                        <TextBlock Grid.Column="2" Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding NoteCount, StringFormat='{}{0} nota(s)'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+
+          <Button Grid.Row="2"
+                  Content="Cancelar"
+                  Command="{Binding CloseOverlaysCommand}"
+                  Padding="14,10"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- OVERLAY 3: CONFIRMAR EXCLUSÃO DE NOTA -->
+    <Grid IsVisible="{Binding IsDeleteNoteConfirmOpen}" Background="#80000000">
+      <Border VerticalAlignment="Bottom"
+              Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,1,0,0"
+              CornerRadius="18,18,0,0"
+              Padding="20,18,20,24">
+        <StackPanel Spacing="12">
+          <TextBlock Text="Excluir nota" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock Text="{Binding DeleteNoteConfirmTitle, StringFormat='Deseja excluir &quot;{0}&quot;?'}"
+                     FontSize="14"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+          <Button Content="Confirmar exclusão"
+                  Command="{Binding ConfirmDeleteNoteMobileCommand}"
+                  Background="{DynamicResource DangerBrush}"
+                  Foreground="White"
+                  FontWeight="SemiBold"
+                  CornerRadius="10"
+                  Padding="14,12"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" />
+          <Button Content="Cancelar"
+                  Command="{Binding CloseOverlaysCommand}"
+                  Padding="14,10"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- OVERLAY 4: CONFIRMAR EXCLUSÃO DE CADERNO MOBILE -->
+    <Grid IsVisible="{Binding IsDeleteNotebookSheetOpen}" Background="#80000000">
+      <Border VerticalAlignment="Bottom"
+              Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,1,0,0"
+              CornerRadius="18,18,0,0"
+              Padding="20,18,20,24"
+              DataContext="{Binding MobileDeleteNotebookVm}"
+              x:DataType="vm:DeleteNotebookDialogViewModel">
+        <StackPanel Spacing="12">
+          <TextBlock Text="{Binding NotebookName, StringFormat='Excluir caderno &quot;{0}&quot;'}"
+                     FontSize="17"
+                     FontWeight="Bold"
+                     Foreground="{DynamicResource TextPrimaryBrush}"
+                     TextWrapping="Wrap" />
+
+          <TextBlock IsVisible="{Binding !HasNotes}"
+                     Text="Este caderno está vazio. Deseja excluí-lo?"
+                     FontSize="13"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+
+          <StackPanel IsVisible="{Binding HasNotes}" Spacing="10">
+            <TextBlock Text="{Binding NoteCount, StringFormat='Este caderno possui {0} nota(s). Escolha o que fazer antes de excluir:'}"
+                       FontSize="13"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerBrush}" />
+
+            <Button Classes="mobile-card"
+                    IsEnabled="{Binding CanMoveNotes}"
+                    Command="{Binding ChooseMoveModeCommand}">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Mover notas para outro caderno (recomendado)" FontWeight="SemiBold" FontSize="13" />
+                <ComboBox ItemsSource="{Binding AvailableTargets}"
+                          SelectedItem="{Binding SelectedTargetNotebook}"
+                          IsEnabled="{Binding IsMoveMode}"
+                          HorizontalAlignment="Stretch">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:NotebookSummaryDto">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+            </Button>
+
+            <Button Classes="mobile-card" Command="{Binding ChooseDeleteNotesModeCommand}">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Excluir o caderno e todas as suas notas" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource DangerBrush}" />
+                <CheckBox IsChecked="{Binding ExplicitDeleteNotesConfirmed}"
+                          IsVisible="{Binding IsDeleteNotesMode}"
+                          Content="Confirmo excluir todas as notas deste caderno"
+                          FontSize="12" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+
+          <Button Content="Excluir caderno"
+                  Command="{Binding ConfirmCommand}"
+                  Background="{DynamicResource DangerBrush}"
+                  Foreground="White"
+                  FontWeight="SemiBold"
+                  CornerRadius="10"
+                  Padding="14,12"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" />
+
+          <Button Content="Cancelar"
+                  Command="{Binding CancelCommand}"
+                  Padding="14,10"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" />
+        </StackPanel>
+      </Border>
     </Grid>
 
     <!-- Toast Mobile discreto -->

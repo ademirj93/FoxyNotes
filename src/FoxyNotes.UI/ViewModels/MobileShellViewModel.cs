@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FoxyNotes.Application.Abstractions;
@@ -14,11 +15,23 @@ public enum MobileNavigationTab
     Settings = 3
 }
 
+public enum MobileContextTargetKind
+{
+    None = 0,
+    Note = 1,
+    Notebook = 2
+}
+
 public sealed partial class MobileShellViewModel : ViewModelBase
 {
     private readonly IShareContentService _shareService;
     private readonly IUiDispatcher _dispatcher;
     private CancellationTokenSource? _toastCts;
+
+    private MobileContextTargetKind _contextTargetKind;
+    private Guid _contextTargetId;
+    private Guid _contextSourceNotebookId;
+    private bool _contextCanDelete;
 
     public MobileShellViewModel(
         MainShellViewModel shell,
@@ -31,6 +44,8 @@ public sealed partial class MobileShellViewModel : ViewModelBase
     }
 
     public MainShellViewModel Shell { get; }
+
+    public ObservableCollection<NotebookSummaryDto> AvailableMoveTargets { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotesTab))]
@@ -56,6 +71,42 @@ public sealed partial class MobileShellViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HasMobileToast))]
     private string? _mobileToastMessage;
 
+    [ObservableProperty]
+    private bool _isActionSheetOpen;
+
+    [ObservableProperty]
+    private string _actionSheetTitle = string.Empty;
+
+    [ObservableProperty]
+    private string _actionSheetSubtitle = string.Empty;
+
+    [ObservableProperty]
+    private string _moveActionLabel = "Mover";
+
+    [ObservableProperty]
+    private bool _canDeleteContextTarget = true;
+
+    [ObservableProperty]
+    private bool _isMoveSheetOpen;
+
+    [ObservableProperty]
+    private string _moveSheetTitle = "Mover para caderno";
+
+    [ObservableProperty]
+    private bool _hasMoveTargets;
+
+    [ObservableProperty]
+    private bool _isDeleteNoteConfirmOpen;
+
+    [ObservableProperty]
+    private string _deleteNoteConfirmTitle = string.Empty;
+
+    [ObservableProperty]
+    private DeleteNotebookDialogViewModel? _mobileDeleteNotebookVm;
+
+    [ObservableProperty]
+    private bool _isDeleteNotebookSheetOpen;
+
     public bool IsNotesTab => ActiveTab == MobileNavigationTab.Notes;
     public bool IsNotebooksTab => ActiveTab == MobileNavigationTab.Notebooks;
     public bool IsTagsTab => ActiveTab == MobileNavigationTab.Tags;
@@ -74,6 +125,8 @@ public sealed partial class MobileShellViewModel : ViewModelBase
     [RelayCommand]
     private async Task SelectTabAsync(MobileNavigationTab tab)
     {
+        CloseOverlays();
+
         if (IsEditorScreenOpen)
         {
             await Shell.FlushPendingSaveAsync();
@@ -95,6 +148,7 @@ public sealed partial class MobileShellViewModel : ViewModelBase
     [RelayCommand]
     private async Task OpenNoteAsync(NoteListItemViewModel note)
     {
+        CloseOverlays();
         await Shell.SelectNoteCommand.ExecuteAsync(note);
         IsEditorScreenOpen = true;
     }
@@ -102,6 +156,7 @@ public sealed partial class MobileShellViewModel : ViewModelBase
     [RelayCommand]
     private async Task OpenNotebookFilterAsync(NotebookNavItemViewModel notebook)
     {
+        CloseOverlays();
         await Shell.SelectNotebookCommand.ExecuteAsync(notebook);
         ActiveTab = MobileNavigationTab.Notes;
         IsEditorScreenOpen = false;
@@ -110,14 +165,191 @@ public sealed partial class MobileShellViewModel : ViewModelBase
     [RelayCommand]
     private async Task OpenTagFilterAsync(TagNavItemViewModel tag)
     {
+        CloseOverlays();
         await Shell.SelectTagCommand.ExecuteAsync(tag);
         ActiveTab = MobileNavigationTab.Notes;
         IsEditorScreenOpen = false;
     }
 
     [RelayCommand]
+    private void OpenNoteActions(NoteListItemViewModel note)
+    {
+        CloseOverlays();
+        _contextTargetKind = MobileContextTargetKind.Note;
+        _contextTargetId = note.Id;
+        _contextSourceNotebookId = note.NotebookId;
+        _contextCanDelete = true;
+
+        ActionSheetTitle = note.DisplayTitle;
+        ActionSheetSubtitle = $"Caderno: {note.NotebookName}";
+        MoveActionLabel = "Mover para outro caderno";
+        CanDeleteContextTarget = true;
+        IsActionSheetOpen = true;
+    }
+
+    [RelayCommand]
+    private void OpenNotebookActions(NotebookNavItemViewModel notebook)
+    {
+        CloseOverlays();
+        _contextTargetKind = MobileContextTargetKind.Notebook;
+        _contextTargetId = notebook.Id;
+        _contextSourceNotebookId = notebook.Id;
+        _contextCanDelete = notebook.CanModifyLifecycle;
+
+        ActionSheetTitle = notebook.Name;
+        ActionSheetSubtitle = $"{notebook.NoteCount} nota(s)";
+        MoveActionLabel = "Mover notas para outro caderno";
+        CanDeleteContextTarget = notebook.CanModifyLifecycle;
+        IsActionSheetOpen = true;
+    }
+
+    [RelayCommand]
+    private void RequestDeleteNoteMobile(NoteListItemViewModel note)
+    {
+        CloseOverlays();
+        _contextTargetKind = MobileContextTargetKind.Note;
+        _contextTargetId = note.Id;
+        _contextSourceNotebookId = note.NotebookId;
+        _contextCanDelete = true;
+
+        DeleteNoteConfirmTitle = note.DisplayTitle;
+        IsDeleteNoteConfirmOpen = true;
+    }
+
+    [RelayCommand]
+    private async Task RequestDeleteNotebookMobileAsync(NotebookNavItemViewModel notebook)
+    {
+        if (!notebook.CanModifyLifecycle)
+        {
+            ShowToast("O caderno padrão não pode ser excluído.");
+            return;
+        }
+
+        CloseOverlays();
+        _contextTargetKind = MobileContextTargetKind.Notebook;
+        _contextTargetId = notebook.Id;
+        _contextSourceNotebookId = notebook.Id;
+        _contextCanDelete = true;
+
+        await OpenDeleteNotebookSheetInternalAsync(notebook.Id, notebook.Summary);
+    }
+
+    [RelayCommand]
+    private async Task DuplicateContextTargetAsync()
+    {
+        MobileContextTargetKind kind = _contextTargetKind;
+        Guid targetId = _contextTargetId;
+        IsActionSheetOpen = false;
+
+        if (kind == MobileContextTargetKind.Note)
+        {
+            NoteDetailDto? copy = await Shell.DuplicateNoteByIdAsync(targetId, selectCopy: false);
+            if (copy is not null)
+            {
+                ShowToast("Cópia da nota criada.");
+            }
+        }
+        else if (kind == MobileContextTargetKind.Notebook)
+        {
+            NotebookSummaryDto? copy = await Shell.DuplicateNotebookByIdAsync(targetId);
+            if (copy is not null)
+            {
+                ShowToast($"Caderno '{copy.Name}' criado.");
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenMoveSheetFromContextAsync()
+    {
+        IsActionSheetOpen = false;
+        IReadOnlyList<NotebookSummaryDto> candidates = await LoadActiveTargetNotebooksAsync(_contextSourceNotebookId);
+
+        AvailableMoveTargets.Clear();
+        foreach (NotebookSummaryDto nb in candidates)
+        {
+            AvailableMoveTargets.Add(nb);
+        }
+
+        HasMoveTargets = AvailableMoveTargets.Count > 0;
+        MoveSheetTitle = _contextTargetKind == MobileContextTargetKind.Notebook
+            ? "Mover notas do caderno para:"
+            : "Mover nota para:";
+        IsMoveSheetOpen = true;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmMoveToTargetAsync(NotebookSummaryDto targetNotebook)
+    {
+        MobileContextTargetKind kind = _contextTargetKind;
+        Guid targetId = _contextTargetId;
+        IsMoveSheetOpen = false;
+
+        if (kind == MobileContextTargetKind.Note)
+        {
+            bool moved = await Shell.MoveNoteByIdAsync(targetId, targetNotebook.Id);
+            if (moved)
+            {
+                ShowToast($"Nota movida para '{targetNotebook.Name}'.");
+            }
+        }
+        else if (kind == MobileContextTargetKind.Notebook)
+        {
+            int count = await Shell.MoveAllNotebookNotesByIdAsync(targetId, targetNotebook.Id);
+            ShowToast(count > 0
+                ? $"{count} nota(s) movida(s) para '{targetNotebook.Name}'."
+                : "O caderno não tinha notas ativas para mover.");
+        }
+    }
+
+    [RelayCommand]
+    private async Task RequestDeleteFromActionSheetAsync()
+    {
+        IsActionSheetOpen = false;
+        if (!_contextCanDelete)
+        {
+            ShowToast("O caderno padrão não pode ser excluído.");
+            return;
+        }
+
+        if (_contextTargetKind == MobileContextTargetKind.Note)
+        {
+            DeleteNoteConfirmTitle = ActionSheetTitle;
+            IsDeleteNoteConfirmOpen = true;
+        }
+        else if (_contextTargetKind == MobileContextTargetKind.Notebook)
+        {
+            NotebookNavItemViewModel? item = Shell.Notebooks.FirstOrDefault(n => n.Id == _contextTargetId);
+            if (item is not null)
+            {
+                await OpenDeleteNotebookSheetInternalAsync(item.Id, item.Summary);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task ConfirmDeleteNoteMobileAsync()
+    {
+        Guid noteId = _contextTargetId;
+        IsDeleteNoteConfirmOpen = false;
+        await Shell.DeleteNoteByIdDirectAsync(noteId);
+        ShowToast("Nota excluída.");
+    }
+
+    [RelayCommand]
+    private void CloseOverlays()
+    {
+        IsActionSheetOpen = false;
+        IsMoveSheetOpen = false;
+        IsDeleteNoteConfirmOpen = false;
+        IsDeleteNotebookSheetOpen = false;
+        MobileDeleteNotebookVm = null;
+    }
+
+    [RelayCommand]
     private async Task CreateNoteFromFabAsync()
     {
+        CloseOverlays();
         await Shell.CreateNewNoteCommand.ExecuteAsync(null);
         if (Shell.HasSelectedNote)
         {
@@ -156,6 +388,12 @@ public sealed partial class MobileShellViewModel : ViewModelBase
 
     public async Task<bool> TryHandleSystemBackAsync()
     {
+        if (IsActionSheetOpen || IsMoveSheetOpen || IsDeleteNoteConfirmOpen || IsDeleteNotebookSheetOpen)
+        {
+            CloseOverlays();
+            return true;
+        }
+
         if (IsEditorScreenOpen)
         {
             await BackToNotesListAsync();
@@ -197,5 +435,39 @@ public sealed partial class MobileShellViewModel : ViewModelBase
             {
             }
         }, token);
+    }
+
+    private async Task<IReadOnlyList<NotebookSummaryDto>> LoadActiveTargetNotebooksAsync(Guid excludeNotebookId)
+    {
+        IReadOnlyList<NotebookSummaryDto> active = await Shell.GetActiveNotebooksAsync(includeArchived: false);
+        return active.Where(n => n.Id != excludeNotebookId).ToList();
+    }
+
+    private async Task OpenDeleteNotebookSheetInternalAsync(Guid notebookId, NotebookSummaryDto fallbackSummary)
+    {
+        IReadOnlyList<NotebookSummaryDto> allActive = await Shell.GetActiveNotebooksAsync(includeArchived: false);
+        IReadOnlyList<NotebookSummaryDto> allWithArchived = await Shell.GetActiveNotebooksAsync(includeArchived: true);
+        NotebookSummaryDto targetSummary = allWithArchived.FirstOrDefault(n => n.Id == notebookId) ?? fallbackSummary;
+
+        var deleteVm = new DeleteNotebookDialogViewModel(targetSummary, allActive);
+        deleteVm.CloseRequested += decision => _ = CompleteDeleteNotebookMobileAsync(notebookId, decision);
+        MobileDeleteNotebookVm = deleteVm;
+        IsDeleteNotebookSheetOpen = true;
+    }
+
+    private async Task CompleteDeleteNotebookMobileAsync(Guid notebookId, DeleteNotebookDecision? decision)
+    {
+        IsDeleteNotebookSheetOpen = false;
+        MobileDeleteNotebookVm = null;
+
+        if (decision is null)
+        {
+            return;
+        }
+
+        bool deleted = await Shell.DeleteNotebookDirectAsync(notebookId, decision.Mode, decision.TargetNotebookId);
+        ShowToast(deleted
+            ? "Caderno excluído."
+            : (Shell.StatusErrorMessage ?? "Não foi possível excluir o caderno."));
     }
 }

@@ -615,6 +615,78 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
         RemoveBlock(ActiveBlock);
     }
 
+    [RelayCommand]
+    private async Task DuplicateBlockAsync(NoteBlockViewModel? block)
+    {
+        if (block is null)
+        {
+            return;
+        }
+
+        int index = Blocks.IndexOf(block);
+        if (index < 0)
+        {
+            return;
+        }
+
+        NoteBlock domainCopy = block.ToDomainBlock() with { Id = Guid.CreateVersion7() };
+
+        if ((block.IsImage || block.IsAttachment) &&
+            block.AttachmentId.HasValue &&
+            NoteId.HasValue &&
+            _scopeFactory is not null &&
+            !string.IsNullOrWhiteSpace(block.AttachmentLocalPath) &&
+            File.Exists(block.AttachmentLocalPath))
+        {
+            await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+            IAttachmentService attachmentService = scope.ServiceProvider.GetRequiredService<IAttachmentService>();
+            await using FileStream stream = File.OpenRead(block.AttachmentLocalPath);
+            AttachmentDto clonedAttachment = await attachmentService.AddAttachmentAsync(
+                NoteId.Value,
+                string.IsNullOrWhiteSpace(block.AttachmentFileName) ? "anexo" : block.AttachmentFileName,
+                stream);
+
+            domainCopy = domainCopy with { AttachmentId = clonedAttachment.Id };
+            NoteBlockViewModel clonedMediaVm = CreateBlockViewModel(domainCopy);
+            clonedMediaVm.AttachMetadata(clonedAttachment);
+
+            Blocks.Insert(index + 1, clonedMediaVm);
+            RecomputeListIndices();
+            RaiseModified();
+            return;
+        }
+
+        NoteBlockViewModel copyVm = CreateBlockViewModel(domainCopy);
+        Blocks.Insert(index + 1, copyVm);
+        RecomputeListIndices();
+
+        if (copyVm.IsTextEditable)
+        {
+            SetActiveBlock(copyVm);
+            FocusBlockRequested?.Invoke(copyVm, copyVm.RawMarkupText?.Length ?? 0);
+        }
+
+        RaiseModified();
+    }
+
+    [RelayCommand]
+    private async Task DeleteBlockAsync(NoteBlockViewModel? block)
+    {
+        if (block is null)
+        {
+            return;
+        }
+
+        if (block.AttachmentId.HasValue &&
+            !Blocks.Any(b => !ReferenceEquals(b, block) && b.AttachmentId == block.AttachmentId))
+        {
+            await RemoveAttachmentBlockAsync(block);
+            return;
+        }
+
+        RemoveBlock(block);
+    }
+
     private void ApplyInline(string prefix, string suffix, string placeholder)
     {
         NoteBlockViewModel target = EnsureActiveBlock();
@@ -698,7 +770,12 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
 
     private NoteBlockViewModel CreateBlockViewModel(NoteBlock block)
     {
-        var vm = new NoteBlockViewModel(block, OpenAttachmentBlockCommand, RemoveAttachmentBlockCommand);
+        var vm = new NoteBlockViewModel(
+            block,
+            OpenAttachmentBlockCommand,
+            RemoveAttachmentBlockCommand,
+            DuplicateBlockCommand,
+            DeleteBlockCommand);
         vm.ContentChanged += OnBlockContentChanged;
         vm.DividerShortcutTriggered += OnDividerShortcutTriggered;
         return vm;

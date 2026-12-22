@@ -1,0 +1,85 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FoxyNotes.UI.ViewModels"
+        xmlns:models="using:FoxyNotes.Application.Models"
+        xmlns:controls="using:FoxyNotes.UI.Controls"
+        xmlns:conv="using:FoxyNotes.UI.Converters"
+        x:Class="FoxyNotes.UI.Views.SelectNotebookWindow"
+        x:DataType="vm:SelectNotebookDialogViewModel"
+        Title="{Binding Title}"
+        Width="420"
+        Height="320"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}">
+
+  <Border Padding="24">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+      <StackPanel Grid.Row="0" Spacing="6">
+        <TextBlock Text="{Binding Title}"
+                   FontSize="18"
+                   FontWeight="Bold"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+        <TextBlock Text="{Binding Subtitle}"
+                   FontSize="13"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Spacing="10" VerticalAlignment="Top">
+        <TextBlock IsVisible="{Binding !HasTargets}"
+                   Text="Não há outro caderno ativo disponível como destino."
+                   FontSize="13"
+                   Foreground="{DynamicResource TextMutedBrush}"
+                   TextWrapping="Wrap" />
+
+        <ListBox IsVisible="{Binding HasTargets}"
+                 ItemsSource="{Binding AvailableTargets}"
+                 SelectedItem="{Binding SelectedNotebook}"
+                 MaxHeight="150"
+                 Background="{DynamicResource SurfaceSubtleBrush}"
+                 CornerRadius="8"
+                 Padding="4">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="models:NotebookSummaryDto">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="4,4">
+                <Border Grid.Column="0"
+                        Width="8"
+                        Height="8"
+                        CornerRadius="4"
+                        VerticalAlignment="Center"
+                        Background="{Binding ColorHex, Converter={x:Static conv:HexToBrushConverter.Instance}}" />
+                <controls:IconGlyphControl Grid.Column="1"
+                                           IconKey="{Binding IconKey}"
+                                           IconType="{Binding IconType}"
+                                           GlyphSize="15"
+                                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2"
+                           Text="{Binding Name}"
+                           FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3"
+                           Text="{Binding NoteCount, StringFormat='{}{0} nota(s)'}"
+                           FontSize="11"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </StackPanel>
+
+      <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button Content="Cancelar" Command="{Binding CancelCommand}" Padding="14,7" />
+        <Button Content="Mover"
+                Command="{Binding ConfirmCommand}"
+                Background="{DynamicResource AccentPrimaryBrush}"
+                Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                FontWeight="SemiBold"
+                Padding="16,7"
+                CornerRadius="8" />
+      </StackPanel>
+    </Grid>
+  </Border>
+</Window>

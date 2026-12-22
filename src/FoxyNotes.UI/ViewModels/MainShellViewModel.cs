@@ -80,6 +80,7 @@ public sealed partial class MainShellViewModel : ViewModelBase
 
     public Func<NotebookSummaryDto?, Task<CreateNotebookRequest?>>? RequestNotebookDialogAsync { get; set; }
     public Func<NotebookSummaryDto, IReadOnlyList<NotebookSummaryDto>, Task<DeleteNotebookDecision?>>? RequestDeleteNotebookDialogAsync { get; set; }
+    public Func<string, string, IReadOnlyList<NotebookSummaryDto>, Task<Guid?>>? RequestPickTargetNotebookDialogAsync { get; set; }
     public Func<TagSummaryDto?, Task<TagEditorRequest?>>? RequestTagDialogAsync { get; set; }
     public Func<IReadOnlyList<TagSummaryDto>, IReadOnlyCollection<Guid>, Task<IReadOnlyList<Guid>?>>? RequestManageNoteTagsDialogAsync { get; set; }
 
@@ -391,11 +392,26 @@ public sealed partial class MainShellViewModel : ViewModelBase
             }
 
             _ = CheckUpdatesOnStartupIfEnabledAsync();
+            _ = SchedulePostStartupMemoryTrimAsync();
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to initialize application shell.");
             StatusErrorMessage = "Falha ao inicializar banco de dados local.";
+        }
+    }
+
+    private static async Task SchedulePostStartupMemoryTrimAsync()
+    {
+        try
+        {
+            await Task.Delay(750).ConfigureAwait(false);
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+                System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: true);
+        }
+        catch
+        {
         }
     }
 
@@ -720,13 +736,26 @@ public sealed partial class MainShellViewModel : ViewModelBase
             return;
         }
 
+        await DeleteNotebookDirectAsync(notebook.Id, decision.Mode, decision.TargetNotebookId);
+    }
+
+    public async Task<IReadOnlyList<NotebookSummaryDto>> GetActiveNotebooksAsync(bool includeArchived = false)
+    {
+        await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+        INotebookService notebookService = scope.ServiceProvider.GetRequiredService<INotebookService>();
+        return await notebookService.GetNotebooksAsync(includeArchived);
+    }
+
+    public async Task<bool> DeleteNotebookDirectAsync(Guid notebookId, NotebookDeleteMode mode, Guid? targetNotebookId)
+    {
         try
         {
+            await FlushPendingSaveAsync();
             await using AsyncServiceScope deleteScope = _scopeFactory.CreateAsyncScope();
             INotebookService deleteService = deleteScope.ServiceProvider.GetRequiredService<INotebookService>();
-            await deleteService.DeleteNotebookAsync(notebook.Id, decision.Mode, decision.TargetNotebookId);
+            await deleteService.DeleteNotebookAsync(notebookId, mode, targetNotebookId);
 
-            if (ActiveNotebookId == notebook.Id)
+            if (ActiveNotebookId == notebookId)
             {
                 ActiveSection = NoteSectionFilter.All;
                 ActiveNotebookId = null;
@@ -737,10 +766,107 @@ public sealed partial class MainShellViewModel : ViewModelBase
             await LoadNotesAsync();
             await SelectFirstAvailableNoteIfMissingAsync();
             NotifyLocalChangeForSync();
+            return true;
         }
         catch (DomainException ex)
         {
             StatusErrorMessage = ex.Message;
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DuplicateNotebookAsync(NotebookNavItemViewModel notebook) =>
+        await DuplicateNotebookByIdAsync(notebook.Id);
+
+    public async Task<NotebookSummaryDto?> DuplicateNotebookByIdAsync(Guid notebookId)
+    {
+        await FlushPendingSaveAsync();
+        StatusErrorMessage = null;
+
+        try
+        {
+            await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+            INotebookService notebookService = scope.ServiceProvider.GetRequiredService<INotebookService>();
+            INoteService noteService = scope.ServiceProvider.GetRequiredService<INoteService>();
+            IAttachmentService attachmentService = scope.ServiceProvider.GetRequiredService<IAttachmentService>();
+
+            NotebookSummaryDto duplicatedNotebook = await notebookService.DuplicateNotebookAsync(notebookId);
+            IReadOnlyList<NoteSummaryDto> sourceNotes = await noteService.GetNotesAsync(
+                new NoteFilterCriteria(Section: NoteSectionFilter.All, NotebookId: notebookId, RecentLimit: 5000));
+
+            foreach (NoteSummaryDto sourceNote in sourceNotes)
+            {
+                await DuplicateNoteWithAttachmentsCoreAsync(
+                    noteService,
+                    attachmentService,
+                    sourceNote.Id,
+                    duplicatedNotebook.Id);
+            }
+
+            await RefreshSidebarAndCountsAsync();
+            await LoadNotesAsync();
+            NotifyLocalChangeForSync();
+            return duplicatedNotebook;
+        }
+        catch (DomainException ex)
+        {
+            StatusErrorMessage = ex.Message;
+            return null;
+        }
+    }
+
+    [RelayCommand]
+    private async Task MoveNotebookNotesAsync(NotebookNavItemViewModel notebook)
+    {
+        if (RequestPickTargetNotebookDialogAsync is null)
+        {
+            return;
+        }
+
+        await FlushPendingSaveAsync();
+        await using AsyncServiceScope queryScope = _scopeFactory.CreateAsyncScope();
+        INotebookService notebookService = queryScope.ServiceProvider.GetRequiredService<INotebookService>();
+        IReadOnlyList<NotebookSummaryDto> candidates = (await notebookService.GetNotebooksAsync(includeArchived: false))
+            .Where(n => n.Id != notebook.Id)
+            .ToList();
+
+        Guid? targetId = await RequestPickTargetNotebookDialogAsync(
+            "Mover notas do caderno",
+            $"Escolha o caderno de destino para as notas de \"{notebook.Name}\":",
+            candidates);
+
+        if (targetId.HasValue)
+        {
+            await MoveAllNotebookNotesByIdAsync(notebook.Id, targetId.Value);
+        }
+    }
+
+    public async Task<int> MoveAllNotebookNotesByIdAsync(Guid sourceNotebookId, Guid targetNotebookId)
+    {
+        await FlushPendingSaveAsync();
+        StatusErrorMessage = null;
+
+        try
+        {
+            await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+            INotebookService notebookService = scope.ServiceProvider.GetRequiredService<INotebookService>();
+            int movedCount = await notebookService.MoveAllNotesAsync(sourceNotebookId, targetNotebookId);
+
+            await RefreshSidebarAndCountsAsync();
+            await LoadNotesAsync();
+            if (SelectedNoteId.HasValue)
+            {
+                await SelectNoteByIdAsync(SelectedNoteId.Value);
+            }
+
+            NotifyLocalChangeForSync();
+            return movedCount;
+        }
+        catch (DomainException ex)
+        {
+            StatusErrorMessage = ex.Message;
+            return 0;
         }
     }
 
@@ -966,22 +1092,178 @@ public sealed partial class MainShellViewModel : ViewModelBase
             return;
         }
 
-        Guid noteId = SelectedNoteId.Value;
-        _autoSaveCts?.Cancel();
-        _hasUnsavedChanges = false;
-        IsDeleteConfirmVisible = false;
+        await DeleteNoteByIdDirectAsync(SelectedNoteId.Value);
+    }
+
+    [RelayCommand]
+    private async Task DeleteNoteFromItemAsync(NoteListItemViewModel noteItem)
+    {
+        if (SelectedNoteId != noteItem.Id || !HasSelectedNote)
+        {
+            await FlushPendingSaveAsync();
+            await SelectNoteByIdAsync(noteItem.Id);
+        }
+
+        if (SelectedNoteId.HasValue)
+        {
+            IsDeleteConfirmVisible = true;
+        }
+    }
+
+    public async Task DeleteNoteByIdDirectAsync(Guid noteId)
+    {
+        bool deletingSelected = SelectedNoteId == noteId;
+        if (deletingSelected)
+        {
+            _autoSaveCts?.Cancel();
+            _hasUnsavedChanges = false;
+            IsDeleteConfirmVisible = false;
+        }
 
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
         INoteService noteService = scope.ServiceProvider.GetRequiredService<INoteService>();
         await noteService.DeleteNoteAsync(noteId);
 
-        SelectedNoteId = null;
-        HasSelectedNote = false;
-        Editor.Clear();
+        if (deletingSelected)
+        {
+            SelectedNoteId = null;
+            HasSelectedNote = false;
+            Editor.Clear();
+        }
+
         await RefreshSidebarAndCountsAsync();
         await LoadNotesAsync();
         await SelectFirstAvailableNoteIfMissingAsync();
         NotifyLocalChangeForSync();
+    }
+
+    [RelayCommand]
+    private async Task DuplicateNoteItemAsync(NoteListItemViewModel noteItem) =>
+        await DuplicateNoteByIdAsync(noteItem.Id, selectCopy: true);
+
+    public async Task<NoteDetailDto?> DuplicateNoteByIdAsync(Guid noteId, bool selectCopy = true)
+    {
+        await FlushPendingSaveAsync();
+        StatusErrorMessage = null;
+
+        try
+        {
+            await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+            INoteService noteService = scope.ServiceProvider.GetRequiredService<INoteService>();
+            IAttachmentService attachmentService = scope.ServiceProvider.GetRequiredService<IAttachmentService>();
+
+            NoteDetailDto copy = await DuplicateNoteWithAttachmentsCoreAsync(noteService, attachmentService, noteId, null);
+
+            await RefreshSidebarAndCountsAsync();
+            await LoadNotesAsync();
+            if (selectCopy)
+            {
+                await SelectNoteByIdAsync(copy.Id);
+            }
+
+            NotifyLocalChangeForSync();
+            return copy;
+        }
+        catch (DomainException ex)
+        {
+            StatusErrorMessage = ex.Message;
+            return null;
+        }
+    }
+
+    [RelayCommand]
+    private async Task MoveNoteItemAsync(NoteListItemViewModel noteItem)
+    {
+        if (RequestPickTargetNotebookDialogAsync is null)
+        {
+            return;
+        }
+
+        await FlushPendingSaveAsync();
+        await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+        INotebookService notebookService = scope.ServiceProvider.GetRequiredService<INotebookService>();
+        IReadOnlyList<NotebookSummaryDto> candidates = (await notebookService.GetNotebooksAsync(includeArchived: false))
+            .Where(n => n.Id != noteItem.NotebookId)
+            .ToList();
+
+        Guid? targetId = await RequestPickTargetNotebookDialogAsync(
+            "Mover nota",
+            $"Selecione o caderno de destino para \"{noteItem.DisplayTitle}\":",
+            candidates);
+
+        if (targetId.HasValue)
+        {
+            await MoveNoteByIdAsync(noteItem.Id, targetId.Value);
+        }
+    }
+
+    public async Task<bool> MoveNoteByIdAsync(Guid noteId, Guid targetNotebookId)
+    {
+        await FlushPendingSaveAsync();
+        StatusErrorMessage = null;
+
+        try
+        {
+            await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+            INoteService noteService = scope.ServiceProvider.GetRequiredService<INoteService>();
+            NoteDetailDto updated = await noteService.MoveToNotebookAsync(noteId, targetNotebookId);
+
+            if (SelectedNoteId == noteId)
+            {
+                ApplyDetailToEditor(updated);
+            }
+
+            await RefreshSidebarAndCountsAsync();
+            await LoadNotesAsync();
+            NotifyLocalChangeForSync();
+            return true;
+        }
+        catch (DomainException ex)
+        {
+            StatusErrorMessage = ex.Message;
+            return false;
+        }
+    }
+
+    private static async Task<NoteDetailDto> DuplicateNoteWithAttachmentsCoreAsync(
+        INoteService noteService,
+        IAttachmentService attachmentService,
+        Guid sourceNoteId,
+        Guid? targetNotebookId)
+    {
+        NoteDetailDto copy = await noteService.DuplicateNoteAsync(sourceNoteId, targetNotebookId);
+        IReadOnlyList<AttachmentDto> sourceAttachments = await attachmentService.GetAttachmentsForNoteAsync(sourceNoteId);
+        if (sourceAttachments.Count == 0)
+        {
+            return copy;
+        }
+
+        var idMap = new Dictionary<Guid, Guid>();
+        foreach (AttachmentDto att in sourceAttachments)
+        {
+            if (!File.Exists(att.LocalFilePath))
+            {
+                continue;
+            }
+
+            await using FileStream stream = File.OpenRead(att.LocalFilePath);
+            AttachmentDto clonedAtt = await attachmentService.AddAttachmentAsync(copy.Id, att.OriginalFileName, stream);
+            idMap[att.Id] = clonedAtt.Id;
+        }
+
+        if (idMap.Count == 0 || copy.Document.Blocks.All(b => !b.AttachmentId.HasValue))
+        {
+            return copy;
+        }
+
+        List<FoxyNotes.Domain.Documents.NoteBlock> remappedBlocks = copy.Document.Blocks
+            .Select(block => block.AttachmentId.HasValue && idMap.TryGetValue(block.AttachmentId.Value, out Guid mappedId)
+                ? block with { AttachmentId = mappedId }
+                : block)
+            .ToList();
+
+        var remappedDoc = new FoxyNotes.Domain.Documents.NoteDocument(copy.Document.SchemaVersion, remappedBlocks);
+        return await noteService.UpdateNoteContentAsync(copy.Id, copy.Title, remappedDoc);
     }
 
     [RelayCommand]
@@ -1189,7 +1471,9 @@ public sealed partial class MainShellViewModel : ViewModelBase
                 SelectNotebookCommand,
                 EditNotebookCommand,
                 ToggleArchiveNotebookCommand,
-                DeleteNotebookCommand)
+                DeleteNotebookCommand,
+                DuplicateNotebookCommand,
+                MoveNotebookNotesCommand)
             {
                 IsSelected = ActiveSection == NoteSectionFilter.Notebook && ActiveNotebookId == nb.Id
             });
@@ -1296,7 +1580,12 @@ public sealed partial class MainShellViewModel : ViewModelBase
         Notes.Clear();
         foreach (NoteSummaryDto summary in results)
         {
-            Notes.Add(new NoteListItemViewModel(summary, SelectNoteCommand)
+            Notes.Add(new NoteListItemViewModel(
+                summary,
+                SelectNoteCommand,
+                DuplicateNoteItemCommand,
+                MoveNoteItemCommand,
+                DeleteNoteFromItemCommand)
             {
                 IsSelected = SelectedNoteId == summary.Id
             });

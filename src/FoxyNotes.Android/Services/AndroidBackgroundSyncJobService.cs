@@ -20,19 +20,33 @@ public sealed class AndroidBackgroundSyncJobService : JobService
             return;
         }
 
-        var component = new ComponentName(context, Java.Lang.Class.FromType(typeof(AndroidBackgroundSyncJobService)));
-        using var builder = new JobInfo.Builder(PeriodicJobId, component)
-            .SetRequiredNetworkType(NetworkType.Any)
-            .SetRequiresBatteryNotLow(true)
-            .SetPersisted(true)
-            .SetPeriodic(15 * 60 * 1000L); // Android minimum JobScheduler period: 15 minutes
+        Java.Lang.Class? serviceClass = Java.Lang.Class.FromType(typeof(AndroidBackgroundSyncJobService));
+        if (serviceClass is null)
+        {
+            return;
+        }
 
-        scheduler.Schedule(builder.Build());
+        using var component = new ComponentName(context, serviceClass);
+        using var builder = new JobInfo.Builder(PeriodicJobId, component);
+        builder.SetRequiredNetworkType(NetworkType.Any);
+        if (OperatingSystem.IsAndroidVersionAtLeast(26))
+        {
+            builder.SetRequiresBatteryNotLow(true);
+        }
+
+        builder.SetPersisted(true);
+        builder.SetPeriodic(15 * 60 * 1000L); // Android minimum JobScheduler period: 15 minutes
+
+        using JobInfo? jobInfo = builder.Build();
+        if (jobInfo is not null)
+        {
+            scheduler.Schedule(jobInfo);
+        }
     }
 
     public override bool OnStartJob(JobParameters? jobParams)
     {
-        IServiceProvider? services = FoxyNotes.Android.MainActivity.SharedServices;
+        IServiceProvider? services = FoxyNotesApplication.SharedServices;
         if (services is null)
         {
             JobFinished(jobParams, false);

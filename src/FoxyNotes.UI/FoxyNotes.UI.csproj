@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="FoxyNotes.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\FoxyNotes.Domain\FoxyNotes.Domain.csproj" />
     <ProjectReference Include="..\FoxyNotes.Application\FoxyNotes.Application.csproj" />
   </ItemGroup>

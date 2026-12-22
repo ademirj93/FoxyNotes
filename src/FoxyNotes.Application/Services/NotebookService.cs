@@ -25,6 +25,8 @@ public interface INotebookService
         string colorHex,
         CancellationToken ct = default);
     Task<NotebookSummaryDto> SetArchivedAsync(Guid notebookId, bool isArchived, CancellationToken ct = default);
+    Task<NotebookSummaryDto> DuplicateNotebookAsync(Guid notebookId, CancellationToken ct = default);
+    Task<int> MoveAllNotesAsync(Guid sourceNotebookId, Guid targetNotebookId, CancellationToken ct = default);
     Task DeleteNotebookAsync(
         Guid notebookId,
         NotebookDeleteMode deleteMode = NotebookDeleteMode.MoveNotesToAnotherNotebook,
@@ -165,6 +167,69 @@ public sealed class NotebookService : INotebookService
             notebookId,
             deleteMode,
             notesInNotebook.Count);
+    }
+
+    public async Task<NotebookSummaryDto> DuplicateNotebookAsync(Guid notebookId, CancellationToken ct = default)
+    {
+        Notebook source = await RequireNotebookAsync(notebookId, ct).ConfigureAwait(false);
+        DateTimeOffset now = _clock.UtcNow;
+
+        const string suffix = " (Cópia)";
+        const int maxNameLen = 120;
+        string baseName = source.Name.Trim();
+        if (baseName.Length > maxNameLen - suffix.Length)
+        {
+            baseName = baseName[..(maxNameLen - suffix.Length)].TrimEnd();
+        }
+
+        var copy = Notebook.Create(
+            string.Concat(baseName, suffix),
+            now,
+            source.Description,
+            source.IconKey,
+            source.IconType,
+            source.ColorHex,
+            isDefault: false);
+
+        await _notebookRepository.AddAsync(copy, ct).ConfigureAwait(false);
+        await _notebookRepository.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        _logger.LogInformation("Duplicated notebook {SourceNotebookId} into {CopyNotebookId}", notebookId, copy.Id);
+        return Map(copy, 0);
+    }
+
+    public async Task<int> MoveAllNotesAsync(Guid sourceNotebookId, Guid targetNotebookId, CancellationToken ct = default)
+    {
+        if (sourceNotebookId == targetNotebookId)
+        {
+            throw new DomainException("Selecione um caderno de destino diferente do atual.");
+        }
+
+        _ = await RequireNotebookAsync(sourceNotebookId, ct).ConfigureAwait(false);
+        Notebook target = await RequireNotebookAsync(targetNotebookId, ct).ConfigureAwait(false);
+        if (target.IsArchived)
+        {
+            throw new DomainException("Não é possível mover notas para um caderno arquivado.");
+        }
+
+        IReadOnlyList<Note> notes = await _notebookRepository
+            .GetActiveNotesInNotebookAsync(sourceNotebookId, ct)
+            .ConfigureAwait(false);
+
+        if (notes.Count == 0)
+        {
+            return 0;
+        }
+
+        DateTimeOffset now = _clock.UtcNow;
+        foreach (Note note in notes)
+        {
+            note.MoveToNotebook(targetNotebookId, now);
+        }
+
+        await _notebookRepository.SaveChangesAsync(ct).ConfigureAwait(false);
+        _logger.LogInformation("Moved {Count} notes from notebook {Source} to {Target}", notes.Count, sourceNotebookId, targetNotebookId);
+        return notes.Count;
     }
 
     private async Task<Notebook> RequireNotebookAsync(Guid notebookId, CancellationToken ct) =>

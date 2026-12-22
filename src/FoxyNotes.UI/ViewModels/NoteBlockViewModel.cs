@@ -16,7 +16,9 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
     public NoteBlockViewModel(
         NoteBlock block,
         ICommand? openAttachmentCommand = null,
-        ICommand? removeAttachmentBlockCommand = null)
+        ICommand? removeAttachmentBlockCommand = null,
+        ICommand? duplicateBlockCommand = null,
+        ICommand? deleteBlockCommand = null)
     {
         Id = block.Id;
         _blockType = block.Type;
@@ -28,11 +30,15 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         _rawMarkupText = InlineMarkupParser.Serialize(_runs);
         OpenAttachmentCommand = openAttachmentCommand;
         RemoveAttachmentBlockCommand = removeAttachmentBlockCommand;
+        DuplicateBlockCommand = duplicateBlockCommand;
+        DeleteBlockCommand = deleteBlockCommand;
     }
 
     public Guid Id { get; }
     public ICommand? OpenAttachmentCommand { get; }
     public ICommand? RemoveAttachmentBlockCommand { get; }
+    public ICommand? DuplicateBlockCommand { get; }
+    public ICommand? DeleteBlockCommand { get; }
 
     [ObservableProperty]
     private NoteBlockType _blockType;
@@ -133,7 +139,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
             {
                 ImagePreview?.Dispose();
                 using FileStream stream = File.OpenRead(dto.LocalFilePath);
-                ImagePreview = Bitmap.DecodeToWidth(stream, 900);
+                ImagePreview = Bitmap.DecodeToWidth(stream, 760);
                 OnPropertyChanged(nameof(HasImagePreview));
             }
             catch

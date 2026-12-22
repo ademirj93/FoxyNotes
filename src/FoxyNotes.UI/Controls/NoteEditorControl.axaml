@@ -50,6 +50,23 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
+
+    <Style Selector="Button.block-menu-btn">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+    <Style Selector="Button.block-menu-btn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+    </Style>
   </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,Auto,*">
@@ -144,9 +161,6 @@
           <Button Classes="tool-btn" ToolTip.Tip="Mover bloco para baixo" Command="{Binding MoveActiveBlockDownCommand}">
             <controls:IconGlyphControl IconKey="arrow-down" IconType="BootstrapIcon" GlyphSize="14" />
           </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Remover bloco atual" Command="{Binding RemoveActiveBlockCommand}">
-            <controls:IconGlyphControl IconKey="trash" IconType="BootstrapIcon" GlyphSize="14" Foreground="{DynamicResource DangerBrush}" />
-          </Button>
         </StackPanel>
       </ScrollViewer>
     </Border>
@@ -209,7 +223,18 @@
             <DataTemplate x:DataType="vm:NoteBlockViewModel">
               <Border Margin="0,2"
                       Background="Transparent">
-                <Panel>
+                <Border.ContextFlyout>
+                  <MenuFlyout>
+                    <MenuItem Header="Duplicar linha"
+                              Command="{Binding DuplicateBlockCommand}"
+                              CommandParameter="{Binding}" />
+                    <MenuItem Header="Excluir linha"
+                              Command="{Binding DeleteBlockCommand}"
+                              CommandParameter="{Binding}" />
+                  </MenuFlyout>
+                </Border.ContextFlyout>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <Panel Grid.Column="0">
                   <!-- Separador Horizontal -->
                   <Border IsVisible="{Binding IsDivider}"
                           Height="2"
@@ -388,7 +413,27 @@
                                KeyDown="OnBlockTextBoxKeyDown" />
                     </Panel>
                   </Grid>
-                </Panel>
+                  </Panel>
+
+                  <!-- Menu de interação independente da linha (Duplicar / Excluir) -->
+                  <Button Grid.Column="1"
+                          Classes="block-menu-btn"
+                          Content="⋯"
+                          ToolTip.Tip="Opções da linha"
+                          VerticalAlignment="Top"
+                          Margin="0,1,0,0">
+                    <Button.Flyout>
+                      <MenuFlyout>
+                        <MenuItem Header="Duplicar linha"
+                                  Command="{Binding DuplicateBlockCommand}"
+                                  CommandParameter="{Binding}" />
+                        <MenuItem Header="Excluir linha"
+                                  Command="{Binding DeleteBlockCommand}"
+                                  CommandParameter="{Binding}" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
+                </Grid>
               </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

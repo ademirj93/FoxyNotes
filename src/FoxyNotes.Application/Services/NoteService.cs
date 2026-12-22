@@ -13,6 +13,7 @@ public interface INoteService
     Task<NoteDetailDto?> GetNoteByIdAsync(Guid noteId, CancellationToken ct = default);
     Task<NoteSectionCountsDto> GetSectionCountsAsync(CancellationToken ct = default);
     Task<NoteDetailDto> CreateNoteAsync(Guid? notebookId, string? title, NoteDocument? document = null, CancellationToken ct = default);
+    Task<NoteDetailDto> DuplicateNoteAsync(Guid noteId, Guid? targetNotebookId = null, CancellationToken ct = default);
     Task<NoteDetailDto> UpdateNoteContentAsync(Guid noteId, string? title, NoteDocument document, CancellationToken ct = default);
     Task<NoteDetailDto> SetFavoriteAsync(Guid noteId, bool isFavorite, CancellationToken ct = default);
     Task<NoteDetailDto> SetArchivedAsync(Guid noteId, bool isArchived, CancellationToken ct = default);
@@ -166,6 +167,59 @@ public sealed class NoteService : INoteService
         return MapToDetail(reloaded);
     }
 
+    public async Task<NoteDetailDto> DuplicateNoteAsync(
+        Guid noteId,
+        Guid? targetNotebookId = null,
+        CancellationToken ct = default)
+    {
+        Note source = await RequireNoteAsync(noteId, ct).ConfigureAwait(false);
+        Guid destinationNotebookId = targetNotebookId ?? source.NotebookId;
+
+        Notebook? targetNotebook = await _notebookRepository.GetByIdAsync(destinationNotebookId, ct).ConfigureAwait(false);
+        if (targetNotebook is null)
+        {
+            throw new DomainException("Target notebook was not found.");
+        }
+
+        DateTimeOffset now = _clock.UtcNow;
+        string copyTitle = BuildCopyTitle(source.Title);
+        var copy = Note.Create(
+            destinationNotebookId,
+            copyTitle,
+            source.GetDocument(),
+            now,
+            source.IconKey,
+            source.IconType);
+
+        if (source.IsFavorite)
+        {
+            copy.SetFavorite(true, now);
+        }
+
+        await _noteRepository.AddAsync(copy, ct).ConfigureAwait(false);
+        await _noteRepository.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        List<Guid> activeTagIds = source.NoteTags
+            .Where(nt => !nt.IsDeleted && nt.Tag is not null && !nt.Tag.IsDeleted)
+            .Select(nt => nt.TagId)
+            .Distinct()
+            .ToList();
+
+        if (activeTagIds.Count > 0)
+        {
+            foreach (Guid tagId in activeTagIds)
+            {
+                await _tagRepository.AddNoteTagAsync(NoteTag.Create(copy.Id, tagId, now), ct).ConfigureAwait(false);
+            }
+
+            await _tagRepository.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+
+        _logger.LogInformation("Duplicated note {SourceNoteId} into {CopyNoteId} (notebook {NotebookId})", noteId, copy.Id, destinationNotebookId);
+        Note reloaded = await _noteRepository.GetByIdAsync(copy.Id, ct).ConfigureAwait(false) ?? copy;
+        return MapToDetail(reloaded);
+    }
+
     public async Task DeleteNoteAsync(Guid noteId, CancellationToken ct = default)
     {
         Note note = await RequireNoteAsync(noteId, ct).ConfigureAwait(false);
@@ -184,6 +238,20 @@ public sealed class NoteService : INoteService
         mutator(note, _clock.UtcNow);
         await _noteRepository.SaveChangesAsync(ct).ConfigureAwait(false);
         return MapToDetail(note);
+    }
+
+    private static string BuildCopyTitle(string? sourceTitle)
+    {
+        const string suffix = " (Cópia)";
+        const int maxLength = 300;
+        string baseTitle = string.IsNullOrWhiteSpace(sourceTitle) ? "Sem título" : sourceTitle.Trim();
+        int maxBase = maxLength - suffix.Length;
+        if (baseTitle.Length > maxBase)
+        {
+            baseTitle = baseTitle[..maxBase].TrimEnd();
+        }
+
+        return string.Concat(baseTitle, suffix);
     }
 
     private async Task<Note> RequireNoteAsync(Guid noteId, CancellationToken ct) =>

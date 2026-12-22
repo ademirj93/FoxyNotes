@@ -1,6 +1,10 @@
+using System.Collections.Concurrent;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Svg.Skia;
 using FoxyNotes.Domain.Common;
 using FoxyNotes.UI.Icons;
 
@@ -8,6 +12,10 @@ namespace FoxyNotes.UI.Controls;
 
 public partial class IconGlyphControl : UserControl
 {
+    private const int MaxCachedSvgIcons = 192;
+
+    private static readonly ConcurrentDictionary<string, SvgImage> s_svgImageCache = new(StringComparer.Ordinal);
+
     public static readonly StyledProperty<string> IconKeyProperty =
         AvaloniaProperty.Register<IconGlyphControl, string>(nameof(IconKey), "📝");
 
@@ -18,6 +26,8 @@ public partial class IconGlyphControl : UserControl
         AvaloniaProperty.Register<IconGlyphControl, double>(nameof(GlyphSize), 18.0);
 
     private string? _lastRenderKey;
+    private TextBlock? _emojiText;
+    private Image? _vectorImage;
 
     public IconGlyphControl()
     {
@@ -73,7 +83,7 @@ public partial class IconGlyphControl : UserControl
 
     private void UpdateVisual()
     {
-        if (EmojiText is null || VectorSvg is null)
+        if (RootHost is null)
         {
             return;
         }
@@ -90,27 +100,79 @@ public partial class IconGlyphControl : UserControl
 
         if (IconType == IconType.BootstrapIcon)
         {
-            EmojiText.IsVisible = false;
-            VectorSvg.IsVisible = true;
-            VectorSvg.Width = size;
-            VectorSvg.Height = size;
-
-            global::Avalonia.Svg.Skia.Svg.SetCss(
-                VectorSvg,
-                $"svg, path, circle, rect, line, polyline, polygon {{ fill: {hexColor}; }}");
-
-            string assetUri = IconCatalog.GetBootstrapAssetUri(IconKey);
-            if (!string.Equals(VectorSvg.Path, assetUri, StringComparison.Ordinal))
+            if (_emojiText is not null)
             {
-                VectorSvg.Path = assetUri;
+                RootHost.Children.Remove(_emojiText);
+                _emojiText = null;
             }
+
+            if (_vectorImage is null)
+            {
+                _vectorImage = new Image
+                {
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Stretch = Stretch.Uniform
+                };
+                RootHost.Children.Add(_vectorImage);
+            }
+
+            _vectorImage.Width = size;
+            _vectorImage.Height = size;
+            _vectorImage.Source = GetOrCreateSvgImage(IconCatalog.GetBootstrapAssetUri(IconKey), hexColor);
         }
         else
         {
-            VectorSvg.IsVisible = false;
-            EmojiText.IsVisible = true;
-            EmojiText.Text = string.IsNullOrWhiteSpace(IconKey) ? "📝" : IconKey;
-            EmojiText.FontSize = size;
+            if (_vectorImage is not null)
+            {
+                _vectorImage.Source = null;
+                RootHost.Children.Remove(_vectorImage);
+                _vectorImage = null;
+            }
+
+            if (_emojiText is null)
+            {
+                _emojiText = new TextBlock
+                {
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextAlignment = TextAlignment.Center
+                };
+                RootHost.Children.Add(_emojiText);
+            }
+
+            _emojiText.Text = string.IsNullOrWhiteSpace(IconKey) ? "📝" : IconKey;
+            _emojiText.FontSize = size;
+        }
+    }
+
+    private static SvgImage? GetOrCreateSvgImage(string assetUri, string hexColor)
+    {
+        string cacheKey = $"{assetUri}|{hexColor}";
+        if (s_svgImageCache.TryGetValue(cacheKey, out SvgImage? cached))
+        {
+            return cached;
+        }
+
+        try
+        {
+            if (s_svgImageCache.Count >= MaxCachedSvgIcons)
+            {
+                s_svgImageCache.Clear();
+            }
+
+            using Stream stream = AssetLoader.Open(new Uri(assetUri));
+            using var reader = new StreamReader(stream);
+            string svgMarkup = reader.ReadToEnd();
+            string coloredMarkup = svgMarkup.Replace("currentColor", hexColor, StringComparison.Ordinal);
+
+            SvgSource source = SvgSource.LoadFromSvg(coloredMarkup);
+            var svgImage = new SvgImage { Source = source };
+            return s_svgImageCache.GetOrAdd(cacheKey, svgImage);
+        }
+        catch
+        {
+            return null;
         }
     }
 

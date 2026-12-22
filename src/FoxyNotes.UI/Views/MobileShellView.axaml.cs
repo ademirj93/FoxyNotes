@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using FoxyNotes.Application.Models;
+using FoxyNotes.UI.Controls;
 using FoxyNotes.UI.Services;
 using FoxyNotes.UI.ViewModels;
 
@@ -63,21 +65,77 @@ public partial class MobileShellView : UserControl
         Loaded += async (_, _) => await viewModel.InitializeAsync();
     }
 
-    private async void OnMobileNoteClicked(object? sender, RoutedEventArgs e)
+    private async void OnMobileNoteTapped(object? sender, EventArgs e)
     {
         if (_viewModel is not null &&
-            sender is Button { DataContext: NoteListItemViewModel note })
+            sender is SwipeHoldActionCard { DataContext: NoteListItemViewModel note })
         {
             await _viewModel.OpenNoteCommand.ExecuteAsync(note);
         }
     }
 
-    private async void OnMobileNotebookClicked(object? sender, RoutedEventArgs e)
+    private void OnMobileNoteDeleteRequested(object? sender, EventArgs e)
+    {
+        if (_viewModel is not null &&
+            sender is SwipeHoldActionCard { DataContext: NoteListItemViewModel note })
+        {
+            _viewModel.RequestDeleteNoteMobileCommand.Execute(note);
+        }
+    }
+
+    private void OnMobileNoteLongPressed(object? sender, EventArgs e)
+    {
+        if (_viewModel is not null &&
+            sender is SwipeHoldActionCard { DataContext: NoteListItemViewModel note })
+        {
+            _viewModel.OpenNoteActionsCommand.Execute(note);
+        }
+    }
+
+    private void OnMobileNoteMenuClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null &&
+            sender is Button { DataContext: NoteListItemViewModel note })
+        {
+            e.Handled = true;
+            _viewModel.OpenNoteActionsCommand.Execute(note);
+        }
+    }
+
+    private async void OnMobileNotebookTapped(object? sender, EventArgs e)
+    {
+        if (_viewModel is not null &&
+            sender is SwipeHoldActionCard { DataContext: NotebookNavItemViewModel notebook })
+        {
+            await _viewModel.OpenNotebookFilterCommand.ExecuteAsync(notebook);
+        }
+    }
+
+    private async void OnMobileNotebookDeleteRequested(object? sender, EventArgs e)
+    {
+        if (_viewModel is not null &&
+            sender is SwipeHoldActionCard { DataContext: NotebookNavItemViewModel notebook })
+        {
+            await _viewModel.RequestDeleteNotebookMobileCommand.ExecuteAsync(notebook);
+        }
+    }
+
+    private void OnMobileNotebookLongPressed(object? sender, EventArgs e)
+    {
+        if (_viewModel is not null &&
+            sender is SwipeHoldActionCard { DataContext: NotebookNavItemViewModel notebook })
+        {
+            _viewModel.OpenNotebookActionsCommand.Execute(notebook);
+        }
+    }
+
+    private void OnMobileNotebookMenuClicked(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not null &&
             sender is Button { DataContext: NotebookNavItemViewModel notebook })
         {
-            await _viewModel.OpenNotebookFilterCommand.ExecuteAsync(notebook);
+            e.Handled = true;
+            _viewModel.OpenNotebookActionsCommand.Execute(notebook);
         }
     }
 
@@ -87,6 +145,15 @@ public partial class MobileShellView : UserControl
             sender is Button { DataContext: TagNavItemViewModel tag })
         {
             await _viewModel.OpenTagFilterCommand.ExecuteAsync(tag);
+        }
+    }
+
+    private async void OnMobileMoveTargetClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null &&
+            sender is Button { DataContext: NotebookSummaryDto targetNotebook })
+        {
+            await _viewModel.ConfirmMoveToTargetCommand.ExecuteAsync(targetNotebook);
         }
     }
 }

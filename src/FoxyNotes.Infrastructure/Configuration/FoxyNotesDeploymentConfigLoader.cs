@@ -112,12 +112,7 @@ public static class FoxyNotesDeploymentConfigLoader
     private static Dictionary<string, string> ReadEntryAssemblyMetadata()
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        Assembly? entry = Assembly.GetEntryAssembly();
-        if (entry is null)
-        {
-            return result;
-        }
-
+        Assembly entry = Assembly.GetEntryAssembly() ?? typeof(FoxyNotesDeploymentConfigLoader).Assembly;
         foreach (AssemblyMetadataAttribute attr in entry.GetCustomAttributes<AssemblyMetadataAttribute>())
         {
             if (!string.IsNullOrWhiteSpace(attr.Key) && !string.IsNullOrWhiteSpace(attr.Value))

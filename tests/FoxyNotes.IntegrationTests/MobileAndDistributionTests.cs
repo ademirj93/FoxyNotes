@@ -3,6 +3,7 @@ using FoxyNotes.Application.Abstractions;
 using FoxyNotes.Application.Models;
 using FoxyNotes.Application.Services;
 using FoxyNotes.CloudProviders;
+using FoxyNotes.Domain.Common;
 using FoxyNotes.Domain.Entities;
 using FoxyNotes.Infrastructure;
 using FoxyNotes.Infrastructure.Configuration;
@@ -106,6 +107,82 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
 
         // 5. Back on root Notes tab returns false (allows OS close)
         Assert.False(await mobileVm.TryHandleSystemBackAsync());
+    }
+
+    [Fact]
+    public async Task Mobile_SwipeDelete_And_LongPress_Duplicate_Move_Should_Work_For_Notes_And_Notebooks()
+    {
+        MobileShellViewModel mobileVm = _serviceProvider.GetRequiredService<MobileShellViewModel>();
+        await mobileVm.InitializeAsync();
+
+        // Create two notebooks via Shell
+        int nbIdx = 0;
+        mobileVm.Shell.RequestNotebookDialogAsync = _ =>
+        {
+            nbIdx++;
+            return Task.FromResult<CreateNotebookRequest?>(new CreateNotebookRequest(
+                nbIdx == 1 ? "Mobile A" : "Mobile B",
+                null,
+                "folder",
+                IconType.BootstrapIcon,
+                "#6366F1"));
+        };
+        await mobileVm.Shell.CreateNewNotebookCommand.ExecuteAsync(null);
+        await mobileVm.Shell.CreateNewNotebookCommand.ExecuteAsync(null);
+
+        NotebookNavItemViewModel nbA = mobileVm.Shell.Notebooks.First(n => n.Name == "Mobile A");
+        NotebookNavItemViewModel nbB = mobileVm.Shell.Notebooks.First(n => n.Name == "Mobile B");
+
+        await mobileVm.OpenNotebookFilterCommand.ExecuteAsync(nbA);
+        await mobileVm.CreateNoteFromFabCommand.ExecuteAsync(null);
+        mobileVm.Shell.Editor.Title = "Nota Touch";
+        mobileVm.Shell.Editor.Blocks[0].RawMarkupText = "Conteúdo mobile";
+        Assert.True(await mobileVm.TryHandleSystemBackAsync());
+
+        NoteListItemViewModel touchNote = Assert.Single(mobileVm.Shell.Notes);
+
+        // Long-press on note -> opens action sheet -> Back closes it -> reopen and duplicate
+        mobileVm.OpenNoteActionsCommand.Execute(touchNote);
+        Assert.True(mobileVm.IsActionSheetOpen);
+        Assert.True(await mobileVm.TryHandleSystemBackAsync());
+        Assert.False(mobileVm.IsActionSheetOpen);
+
+        mobileVm.OpenNoteActionsCommand.Execute(touchNote);
+        await mobileVm.DuplicateContextTargetCommand.ExecuteAsync(null);
+        Assert.Equal(2, mobileVm.Shell.Notes.Count);
+
+        // Long-press duplicated note -> Move to Mobile B
+        NoteListItemViewModel copyNote = mobileVm.Shell.Notes.First(n => n.DisplayTitle == "Nota Touch (Cópia)");
+        mobileVm.OpenNoteActionsCommand.Execute(copyNote);
+        await mobileVm.OpenMoveSheetFromContextCommand.ExecuteAsync(null);
+        Assert.True(mobileVm.IsMoveSheetOpen);
+        Assert.Contains(mobileVm.AvailableMoveTargets, t => t.Id == nbB.Id);
+        await mobileVm.ConfirmMoveToTargetCommand.ExecuteAsync(nbB.Summary);
+        Assert.Single(mobileVm.Shell.Notes);
+
+        // Swipe-left delete on remaining note -> confirmation -> confirm deletes note
+        NoteListItemViewModel remaining = Assert.Single(mobileVm.Shell.Notes);
+        mobileVm.RequestDeleteNoteMobileCommand.Execute(remaining);
+        Assert.True(mobileVm.IsDeleteNoteConfirmOpen);
+        await mobileVm.ConfirmDeleteNoteMobileCommand.ExecuteAsync(null);
+        Assert.Empty(mobileVm.Shell.Notes);
+
+        // Long-press notebook Mobile A -> Duplicate -> creates "Mobile A (Cópia)"
+        NotebookNavItemViewModel refreshedNbA = mobileVm.Shell.Notebooks.First(n => n.Id == nbA.Id);
+        mobileVm.OpenNotebookActionsCommand.Execute(refreshedNbA);
+        await mobileVm.DuplicateContextTargetCommand.ExecuteAsync(null);
+        Assert.Contains(mobileVm.Shell.Notebooks, n => n.Name == "Mobile A (Cópia)");
+
+        // Swipe-left delete on notebook Mobile B (contains moved note) -> choose Delete mode -> deletes cleanly
+        NotebookNavItemViewModel refreshedNbB = mobileVm.Shell.Notebooks.First(n => n.Id == nbB.Id);
+        await mobileVm.RequestDeleteNotebookMobileCommand.ExecuteAsync(refreshedNbB);
+        Assert.True(mobileVm.IsDeleteNotebookSheetOpen);
+        Assert.NotNull(mobileVm.MobileDeleteNotebookVm);
+        mobileVm.MobileDeleteNotebookVm!.ChooseDeleteNotesModeCommand.Execute(null);
+        mobileVm.MobileDeleteNotebookVm.ExplicitDeleteNotesConfirmed = true;
+        mobileVm.MobileDeleteNotebookVm.ConfirmCommand.Execute(null);
+        await Task.Delay(120);
+        Assert.DoesNotContain(mobileVm.Shell.Notebooks, n => n.Id == nbB.Id);
     }
 
     [Fact]

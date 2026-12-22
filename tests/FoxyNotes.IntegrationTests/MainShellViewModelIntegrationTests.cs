@@ -150,6 +150,81 @@ public sealed class MainShellViewModelIntegrationTests : IAsyncLifetime
         Assert.Equal(2, vm.Notes[0].Tags.Count);
     }
 
+    [Fact]
+    public async Task Desktop_Selection_DeleteIcon_Duplicate_Move_Should_Work_For_Notes_And_Notebooks()
+    {
+        MainShellViewModel vm = _serviceProvider.GetRequiredService<MainShellViewModel>();
+        await vm.InitializeAsync();
+
+        // Create two non-default notebooks
+        int nbCounter = 0;
+        vm.RequestNotebookDialogAsync = _ =>
+        {
+            nbCounter++;
+            return Task.FromResult<CreateNotebookRequest?>(new CreateNotebookRequest(
+                nbCounter == 1 ? "Projetos" : "Arquivo Destino",
+                null,
+                "folder",
+                IconType.BootstrapIcon,
+                "#0EA5E9"));
+        };
+        await vm.CreateNewNotebookCommand.ExecuteAsync(null);
+        await vm.CreateNewNotebookCommand.ExecuteAsync(null);
+
+        NotebookNavItemViewModel projetosNb = vm.Notebooks.First(n => n.Name == "Projetos");
+        NotebookNavItemViewModel destinoNb = vm.Notebooks.First(n => n.Name == "Arquivo Destino");
+        NotebookNavItemViewModel geralNb = vm.Notebooks.First(n => n.IsDefault);
+
+        Assert.False(geralNb.ShowInlineDeleteButton);
+        Assert.True(destinoNb.IsSelected);
+        Assert.True(destinoNb.ShowInlineDeleteButton);
+
+        // Create note inside "Projetos"
+        await vm.SelectNotebookCommand.ExecuteAsync(projetosNb);
+        Assert.True(projetosNb.ShowInlineDeleteButton);
+        Assert.False(destinoNb.ShowInlineDeleteButton);
+
+        await vm.CreateNewNoteCommand.ExecuteAsync(null);
+        vm.Editor.Title = "Especificação Técnica";
+        vm.Editor.Blocks[0].RawMarkupText = "Detalhes importantes";
+        await vm.FlushPendingSaveAsync();
+
+        NoteListItemViewModel originalItem = Assert.Single(vm.Notes);
+        Assert.True(originalItem.IsSelected);
+
+        // Duplicate note item (right-click -> Criar uma cópia)
+        await vm.DuplicateNoteItemCommand.ExecuteAsync(originalItem);
+        Assert.Equal(2, vm.Notes.Count);
+        NoteListItemViewModel copyItem = vm.Notes.First(n => n.DisplayTitle == "Especificação Técnica (Cópia)");
+        Assert.True(copyItem.IsSelected);
+
+        // Move copied note to "Arquivo Destino" (right-click -> Mover para...)
+        vm.RequestPickTargetNotebookDialogAsync = (_, _, targets) =>
+            Task.FromResult<Guid?>(targets.First(t => t.Id == destinoNb.Id).Id);
+        await vm.MoveNoteItemCommand.ExecuteAsync(copyItem);
+        Assert.Single(vm.Notes);
+
+        // Duplicate "Projetos" notebook (right-click -> Criar uma cópia)
+        await vm.DuplicateNotebookCommand.ExecuteAsync(projetosNb);
+        NotebookNavItemViewModel copiedNotebook = vm.Notebooks.First(n => n.Name == "Projetos (Cópia)");
+        Assert.Equal(1, copiedNotebook.NoteCount);
+
+        // Move all notes from "Projetos (Cópia)" to "Arquivo Destino"
+        vm.RequestPickTargetNotebookDialogAsync = (_, _, targets) =>
+            Task.FromResult<Guid?>(targets.First(t => t.Id == destinoNb.Id).Id);
+        await vm.MoveNotebookNotesCommand.ExecuteAsync(copiedNotebook);
+        NotebookNavItemViewModel refreshedDestino = vm.Notebooks.First(n => n.Id == destinoNb.Id);
+        Assert.Equal(2, refreshedDestino.NoteCount);
+
+        // Clicking inline delete on a note item triggers confirmation and deletes on confirm
+        await vm.SelectNotebookCommand.ExecuteAsync(vm.Notebooks.First(n => n.Id == projetosNb.Id));
+        NoteListItemViewModel remainingNote = Assert.Single(vm.Notes);
+        await vm.DeleteNoteFromItemCommand.ExecuteAsync(remainingNote);
+        Assert.True(vm.IsDeleteConfirmVisible);
+        await vm.ConfirmDeleteNoteCommand.ExecuteAsync(null);
+        Assert.Empty(vm.Notes);
+    }
+
     private sealed class TestThemeManager : IThemeManager
     {
         public AppThemeMode LastAppliedTheme { get; private set; } = AppThemeMode.System;

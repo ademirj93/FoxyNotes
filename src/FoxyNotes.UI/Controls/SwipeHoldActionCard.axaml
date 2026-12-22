@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:FoxyNotes.UI.Controls"
+             x:Class="FoxyNotes.UI.Controls.SwipeHoldActionCard"
+             x:Name="RootCard"
+             Margin="0,0,0,8">
+
+  <Border x:Name="CardViewport"
+          Background="Transparent"
+          CornerRadius="12"
+          ClipToBounds="True">
+    <Grid>
+      <!-- Botão de exclusão revelado ao arrastar para esquerda -->
+      <Border x:Name="DeleteTrayBorder"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Stretch"
+              Width="78"
+              CornerRadius="12"
+              Background="{DynamicResource DangerBrush}"
+              IsVisible="False">
+        <Button x:Name="DeleteTrayButton"
+                Background="Transparent"
+                BorderThickness="0"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                VerticalContentAlignment="Center"
+                Padding="0"
+                ToolTip.Tip="Excluir">
+          <StackPanel Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <controls:IconGlyphControl IconKey="trash"
+                                       IconType="BootstrapIcon"
+                                       GlyphSize="18"
+                                       Foreground="White"
+                                       HorizontalAlignment="Center" />
+            <TextBlock Text="Excluir"
+                       FontSize="10"
+                       FontWeight="SemiBold"
+                       Foreground="White"
+                       HorizontalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </Border>
+
+      <!-- Cartão frontal deslizável com detecção de toque longo -->
+      <Border x:Name="ForegroundCard"
+              Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="12"
+              Padding="14,12">
+        <ContentPresenter Content="{Binding CardContent, ElementName=RootCard}" />
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

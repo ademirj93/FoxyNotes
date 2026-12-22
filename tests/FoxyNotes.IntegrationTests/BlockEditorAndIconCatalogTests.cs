@@ -163,4 +163,65 @@ public sealed class BlockEditorAndIconCatalogTests
         editor.FocusFirstEditableBlock();
         Assert.Equal(1, focusEvents);
     }
+
+    [Fact]
+    public async Task PerLine_Menu_Commands_Should_Duplicate_And_Delete_Independent_Paragraphs()
+    {
+        var editor = new NoteEditorViewModel();
+        var doc = new NoteDocument(
+            NoteDocument.CurrentSchemaVersion,
+            [
+                NoteBlock.Heading(1, "Título"),
+                NoteBlock.NumberedList("Primeiro item"),
+                new NoteBlock(
+                    Guid.CreateVersion7(),
+                    NoteBlockType.Paragraph,
+                    [new TextRun("Parágrafo "), new TextRun("importante", IsBold: true)]),
+                NoteBlock.Checklist("Validar linha", isChecked: true)
+            ]);
+
+        editor.LoadNote(new FoxyNotes.Application.Models.NoteDetailDto(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Geral",
+            "#6366F1",
+            "Nota Teste",
+            doc,
+            "📝",
+            IconType.Emoji,
+            false,
+            false,
+            false,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            1,
+            SyncStatus.LocalOnly,
+            []));
+
+        Assert.Equal(4, editor.Blocks.Count);
+
+        // Duplicate the non-active numbered list line independently -> becomes items 1. and 2.
+        NoteBlockViewModel listLine = editor.Blocks[1];
+        Assert.NotNull(listLine.DuplicateBlockCommand);
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<NoteBlockViewModel?>)listLine.DuplicateBlockCommand!).ExecuteAsync(listLine);
+
+        Assert.Equal(5, editor.Blocks.Count);
+        Assert.Equal(NoteBlockType.NumberedList, editor.Blocks[2].BlockType);
+        Assert.Equal("Primeiro item", editor.Blocks[2].RawMarkupText);
+        Assert.Equal("1.", editor.Blocks[1].ListNumberLabel);
+        Assert.Equal("2.", editor.Blocks[2].ListNumberLabel);
+        Assert.NotEqual(editor.Blocks[1].Id, editor.Blocks[2].Id);
+
+        // Duplicate formatted paragraph -> preserves bold run and checklist below shifts cleanly
+        NoteBlockViewModel richLine = editor.Blocks[3];
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<NoteBlockViewModel?>)richLine.DuplicateBlockCommand!).ExecuteAsync(richLine);
+        Assert.Equal(6, editor.Blocks.Count);
+        Assert.Equal("Parágrafo **importante**", editor.Blocks[4].RawMarkupText);
+
+        // Delete a specific line independently via DeleteBlockCommand
+        NoteBlockViewModel duplicateRichLine = editor.Blocks[4];
+        Assert.NotNull(duplicateRichLine.DeleteBlockCommand);
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<NoteBlockViewModel?>)duplicateRichLine.DeleteBlockCommand!).ExecuteAsync(duplicateRichLine);
+        Assert.Equal(5, editor.Blocks.Count);
+    }
 }

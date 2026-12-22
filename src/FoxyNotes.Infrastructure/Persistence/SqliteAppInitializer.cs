@@ -46,6 +46,7 @@ internal sealed class SqliteAppInitializer : IAppInitializer
         await VerifyIntegrityAsync(dbContext, ct).ConfigureAwait(false);
         await BackfillFtsIndexIfNeededAsync(dbContext, ct).ConfigureAwait(false);
         await EnsureDefaultNotebookAsync(dbContext, ct).ConfigureAwait(false);
+        await dbContext.Database.ExecuteSqlRawAsync("PRAGMA shrink_memory;", ct).ConfigureAwait(false);
     }
 
     private static async Task BackfillFtsIndexIfNeededAsync(FoxyNotesDbContext dbContext, CancellationToken ct)
@@ -109,7 +110,7 @@ internal sealed class SqliteAppInitializer : IAppInitializer
             PRAGMA synchronous = NORMAL;
             PRAGMA foreign_keys = ON;
             PRAGMA temp_store = MEMORY;
-            PRAGMA cache_size = -16384;
+            PRAGMA cache_size = -1024;
             PRAGMA busy_timeout = 5000;
             PRAGMA incremental_vacuum(64);
             """;

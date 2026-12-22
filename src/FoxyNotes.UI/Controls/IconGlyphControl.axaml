@@ -1,15 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
              x:Class="FoxyNotes.UI.Controls.IconGlyphControl">
-  <Panel>
-    <TextBlock x:Name="EmojiText"
-               HorizontalAlignment="Center"
-               VerticalAlignment="Center"
-               TextAlignment="Center" />
-    <svg:Svg x:Name="VectorSvg"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center"
-             Stretch="Uniform" />
-  </Panel>
+  <Panel x:Name="RootHost" />
 </UserControl>

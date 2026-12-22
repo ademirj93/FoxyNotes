@@ -20,13 +20,17 @@ public sealed partial class NotebookNavItemViewModel : ViewModelBase
         ICommand selectCommand,
         ICommand editCommand,
         ICommand toggleArchiveCommand,
-        ICommand deleteCommand)
+        ICommand deleteCommand,
+        ICommand? duplicateCommand = null,
+        ICommand? moveNotesCommand = null)
     {
         Summary = dto;
         SelectCommand = selectCommand;
         EditCommand = editCommand;
         ToggleArchiveCommand = toggleArchiveCommand;
         DeleteCommand = deleteCommand;
+        DuplicateCommand = duplicateCommand;
+        MoveNotesCommand = moveNotesCommand;
     }
 
     public NotebookSummaryDto Summary { get; }
@@ -41,13 +45,17 @@ public sealed partial class NotebookNavItemViewModel : ViewModelBase
     public bool IsDefault => Summary.IsDefault;
     public bool CanModifyLifecycle => !IsDefault;
     public string ArchiveActionText => IsArchived ? "Desarquivar" : "Arquivar";
+    public bool ShowInlineDeleteButton => IsSelected && CanModifyLifecycle;
 
     public ICommand SelectCommand { get; }
     public ICommand EditCommand { get; }
     public ICommand ToggleArchiveCommand { get; }
     public ICommand DeleteCommand { get; }
+    public ICommand? DuplicateCommand { get; }
+    public ICommand? MoveNotesCommand { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowInlineDeleteButton))]
     private bool _isSelected;
 }
 
@@ -127,7 +135,12 @@ public sealed partial class FilterTagChipViewModel : ViewModelBase
 
 public sealed partial class NoteListItemViewModel : ViewModelBase
 {
-    public NoteListItemViewModel(NoteSummaryDto dto, ICommand selectCommand)
+    public NoteListItemViewModel(
+        NoteSummaryDto dto,
+        ICommand selectCommand,
+        ICommand? duplicateCommand = null,
+        ICommand? moveCommand = null,
+        ICommand? deleteCommand = null)
     {
         Id = dto.Id;
         _notebookId = dto.NotebookId;
@@ -143,10 +156,16 @@ public sealed partial class NoteListItemViewModel : ViewModelBase
         _updatedAt = dto.UpdatedAt;
         _tags = dto.Tags;
         SelectCommand = selectCommand;
+        DuplicateCommand = duplicateCommand;
+        MoveCommand = moveCommand;
+        DeleteCommand = deleteCommand;
     }
 
     public Guid Id { get; }
     public ICommand SelectCommand { get; }
+    public ICommand? DuplicateCommand { get; }
+    public ICommand? MoveCommand { get; }
+    public ICommand? DeleteCommand { get; }
 
     [ObservableProperty]
     private Guid _notebookId;

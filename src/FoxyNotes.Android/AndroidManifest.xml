@@ -11,7 +11,7 @@
                android:icon="@mipmap/ic_launcher"
                android:allowBackup="false"
                android:supportsRtl="true"
-               android:theme="@android:style/Theme.Material.Light.NoActionBar">
+               android:theme="@style/FoxyNotesTheme.NoActionBar">
     <provider android:name="androidx.core.content.FileProvider"
               android:authorities="${applicationId}.fileprovider"
               android:exported="false"

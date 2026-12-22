@@ -41,6 +41,13 @@ public partial class MainWindow : Window
             return await dialog.ShowDialog<DeleteNotebookDecision?>(this);
         };
 
+        viewModel.RequestPickTargetNotebookDialogAsync = async (title, subtitle, availableTargets) =>
+        {
+            var dialogVm = new SelectNotebookDialogViewModel(title, subtitle, availableTargets);
+            var dialog = new SelectNotebookWindow(dialogVm);
+            return await dialog.ShowDialog<Guid?>(this);
+        };
+
         viewModel.RequestTagDialogAsync = async existing =>
         {
             var dialogVm = new TagEditorDialogViewModel(existing);

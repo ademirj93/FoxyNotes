@@ -141,4 +141,60 @@ public sealed class ApplicationServicesTests
         await sut.SetThemeModeAsync(AppThemeMode.Light);
         await prefRepo.Received(1).SetValueAsync("ui.theme", "Light", Now, Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task DuplicateNoteAsync_Should_Create_Copy_With_Title_Suffix_And_Document()
+    {
+        INoteRepository noteRepo = Substitute.For<INoteRepository>();
+        INotebookRepository notebookRepo = Substitute.For<INotebookRepository>();
+        ITagRepository tagRepo = Substitute.For<ITagRepository>();
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(Now);
+
+        var nb = Notebook.Create("Trabalho", Now);
+        var original = Note.Create(nb.Id, "Checklist Semanal", NoteDocument.FromPlainText("Item 1\nItem 2"), Now, "rocket-takeoff", IconType.BootstrapIcon);
+        noteRepo.GetByIdAsync(original.Id, Arg.Any<CancellationToken>()).Returns(original);
+        notebookRepo.GetByIdAsync(nb.Id, Arg.Any<CancellationToken>()).Returns(nb);
+
+        Note? addedCopy = null;
+        await noteRepo.AddAsync(Arg.Do<Note>(n => addedCopy = n), Arg.Any<CancellationToken>());
+
+        var sut = new NoteService(noteRepo, notebookRepo, tagRepo, clock, NullLogger<NoteService>.Instance);
+
+        NoteDetailDto result = await sut.DuplicateNoteAsync(original.Id);
+
+        Assert.NotNull(addedCopy);
+        Assert.NotEqual(original.Id, addedCopy!.Id);
+        Assert.Equal("Checklist Semanal (Cópia)", result.Title);
+        Assert.Equal("Item 1\nItem 2", result.Document.ToPlainText());
+        Assert.Equal("rocket-takeoff", result.IconKey);
+        await noteRepo.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task MoveAllNotesAsync_Should_Move_Notes_And_Reject_Archived_Target()
+    {
+        INotebookRepository notebookRepo = Substitute.For<INotebookRepository>();
+        IDateTimeProvider clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(Now);
+
+        var sourceNb = Notebook.Create("Origem", Now);
+        var archivedTarget = Notebook.Create("Arquivado", Now);
+        archivedTarget.SetArchived(true, Now);
+        var activeTarget = Notebook.Create("Destino", Now);
+        var note = Note.Create(sourceNb.Id, "Nota 1", NoteDocument.Empty(), Now);
+
+        notebookRepo.GetByIdAsync(sourceNb.Id, Arg.Any<CancellationToken>()).Returns(sourceNb);
+        notebookRepo.GetByIdAsync(archivedTarget.Id, Arg.Any<CancellationToken>()).Returns(archivedTarget);
+        notebookRepo.GetByIdAsync(activeTarget.Id, Arg.Any<CancellationToken>()).Returns(activeTarget);
+        notebookRepo.GetActiveNotesInNotebookAsync(sourceNb.Id, Arg.Any<CancellationToken>()).Returns([note]);
+
+        var sut = new NotebookService(notebookRepo, clock, NullLogger<NotebookService>.Instance);
+
+        await Assert.ThrowsAsync<DomainException>(() => sut.MoveAllNotesAsync(sourceNb.Id, archivedTarget.Id));
+
+        int moved = await sut.MoveAllNotesAsync(sourceNb.Id, activeTarget.Id);
+        Assert.Equal(1, moved);
+        Assert.Equal(activeTarget.Id, note.NotebookId);
+    }
 }
