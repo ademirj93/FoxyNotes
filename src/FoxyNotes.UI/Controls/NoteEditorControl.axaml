@@ -26,6 +26,21 @@
       <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
     </Style>
 
+    <Style Selector="Button.overflow-menu-item">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="Button.overflow-menu-item:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+    </Style>
+
     <Style Selector="TextBox.block-title">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
@@ -69,100 +84,146 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*">
-    <!-- Barra de Formatação Rica + Mídia/Anexos -->
-    <Border Grid.Row="0"
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <!-- Barra de Formatação Rica Responsiva (excedentes vão para o menu "...") -->
+    <Border x:Name="ToolbarHostBorder"
+            Grid.Row="0"
             Background="{DynamicResource ListPaneBackgroundBrush}"
             BorderBrush="{DynamicResource BorderSubtleBrush}"
             BorderThickness="0,0,0,1"
-            Padding="16,6">
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel Orientation="Horizontal" Spacing="2">
-          <!-- Tipos de Bloco -->
-          <Button Classes="tool-btn" ToolTip.Tip="Parágrafo" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Paragraph}">
-            <controls:IconGlyphControl IconKey="type" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Título 1 (# )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Heading1}">
-            <controls:IconGlyphControl IconKey="type-h1" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Título 2 (## )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Heading2}">
-            <controls:IconGlyphControl IconKey="type-h2" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Título 3 (### )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Heading3}">
-            <controls:IconGlyphControl IconKey="type-h3" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
+            Padding="12,6"
+            MinWidth="0"
+            SizeChanged="OnToolbarHostSizeChanged">
+      <Grid x:Name="ToolbarContainerGrid"
+            ColumnDefinitions="*,Auto"
+            ColumnSpacing="4"
+            MinWidth="0"
+            SizeChanged="OnToolbarContainerSizeChanged">
+        <Panel Grid.Column="0" MinWidth="0" ClipToBounds="True">
+          <StackPanel x:Name="ToolbarPrimaryPanel"
+                      Orientation="Horizontal"
+                      Spacing="2"
+                      MinWidth="0">
+            <!-- Tipos de Bloco -->
+            <Button Classes="tool-btn" ToolTip.Tip="Parágrafo" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Paragraph}">
+              <controls:IconGlyphControl IconKey="type" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Título 1 (\# )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Heading1}">
+              <controls:IconGlyphControl IconKey="type-h1" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Título 2 (\## )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Heading2}">
+              <controls:IconGlyphControl IconKey="type-h2" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Título 3 (\### )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Heading3}">
+              <controls:IconGlyphControl IconKey="type-h3" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
 
-          <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
+            <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
 
-          <!-- Listas e Estrutura -->
-          <Button Classes="tool-btn" ToolTip.Tip="Lista com marcadores (- )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.BulletedList}">
-            <controls:IconGlyphControl IconKey="list-ul" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Lista numerada (1. )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.NumberedList}">
-            <controls:IconGlyphControl IconKey="list-ol" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Checklist interativo ([] )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Checklist}">
-            <controls:IconGlyphControl IconKey="check2-square" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Citação (> )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Quote}">
-            <controls:IconGlyphControl IconKey="quote" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Bloco de código (```)" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Code}">
-            <controls:IconGlyphControl IconKey="code-slash" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Separador (---)" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Divider}">
-            <controls:IconGlyphControl IconKey="hr" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
+            <!-- Listas e Estrutura -->
+            <Button Classes="tool-btn" ToolTip.Tip="Lista com marcadores (\- )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.BulletedList}">
+              <controls:IconGlyphControl IconKey="list-ul" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Lista numerada (\1. )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.NumberedList}">
+              <controls:IconGlyphControl IconKey="list-ol" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Checklist interativo (\[] )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Checklist}">
+              <controls:IconGlyphControl IconKey="check2-square" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Citação (\> )" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Quote}">
+              <controls:IconGlyphControl IconKey="quote" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Bloco de código (\```)" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Code}">
+              <controls:IconGlyphControl IconKey="code-slash" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Separador (\---)" Command="{Binding SetActiveBlockTypeCommand}" CommandParameter="{x:Static docs:NoteBlockType.Divider}">
+              <controls:IconGlyphControl IconKey="hr" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
 
-          <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
+            <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
 
-          <!-- Formatação Inline -->
-          <Button Classes="tool-btn" ToolTip.Tip="Negrito (**texto**)" Command="{Binding ToggleBoldCommand}">
-            <controls:IconGlyphControl IconKey="type-bold" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Itálico (*texto*)" Command="{Binding ToggleItalicCommand}">
-            <controls:IconGlyphControl IconKey="type-italic" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Sublinhado (&lt;u&gt;texto&lt;/u&gt;)" Command="{Binding ToggleUnderlineCommand}">
-            <controls:IconGlyphControl IconKey="type-underline" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Tachado (~~texto~~)" Command="{Binding ToggleStrikethroughCommand}">
-            <controls:IconGlyphControl IconKey="type-strikethrough" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Código inline (`código`)" Command="{Binding ToggleInlineCodeCommand}">
-            <controls:IconGlyphControl IconKey="braces" IconType="BootstrapIcon" GlyphSize="14" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Inserir link" Command="{Binding InsertLinkCommand}">
-            <controls:IconGlyphControl IconKey="link-45deg" IconType="BootstrapIcon" GlyphSize="16" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Inserir emoji no texto" Command="{Binding InsertEmojiCommand}">
-            <controls:IconGlyphControl IconKey="emoji-smile" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
+            <!-- Formatação Inline -->
+            <Button Classes="tool-btn" ToolTip.Tip="Negrito (**texto**)" Command="{Binding ToggleBoldCommand}">
+              <controls:IconGlyphControl IconKey="type-bold" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Itálico (*texto*)" Command="{Binding ToggleItalicCommand}">
+              <controls:IconGlyphControl IconKey="type-italic" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Sublinhado (&lt;u&gt;texto&lt;/u&gt;)" Command="{Binding ToggleUnderlineCommand}">
+              <controls:IconGlyphControl IconKey="type-underline" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Tachado (~~texto~~)" Command="{Binding ToggleStrikethroughCommand}">
+              <controls:IconGlyphControl IconKey="type-strikethrough" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Código inline (`código`)" Command="{Binding ToggleInlineCodeCommand}">
+              <controls:IconGlyphControl IconKey="braces" IconType="BootstrapIcon" GlyphSize="14" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Inserir link" Command="{Binding InsertLinkCommand}">
+              <controls:IconGlyphControl IconKey="link-45deg" IconType="BootstrapIcon" GlyphSize="16" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Inserir emoji no texto" Command="{Binding InsertEmojiCommand}">
+              <controls:IconGlyphControl IconKey="emoji-smile" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
 
-          <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
+            <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
 
-          <!-- Imagens e Anexos -->
-          <Button Classes="tool-btn" ToolTip.Tip="Inserir imagem (PNG, JPG, WEBP até 5 MB)" Command="{Binding InsertImageCommand}">
-            <controls:IconGlyphControl IconKey="image" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Anexar arquivo (PDF, TXT, DOCX, XLSX, ZIP ou imagem até 5 MB)" Command="{Binding AttachFileCommand}">
-            <controls:IconGlyphControl IconKey="file-earmark-plus" IconType="BootstrapIcon" GlyphSize="15" />
-          </Button>
+            <!-- Imagens e Anexos -->
+            <Button Classes="tool-btn" ToolTip.Tip="Inserir imagem (PNG, JPG, WEBP até 5 MB)" Command="{Binding InsertImageCommand}">
+              <controls:IconGlyphControl IconKey="image" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Anexar arquivo (PDF, TXT, DOCX, XLSX, ZIP ou imagem até 5 MB)" Command="{Binding AttachFileCommand}">
+              <controls:IconGlyphControl IconKey="file-earmark-plus" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
 
-          <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
+            <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
 
-          <!-- Organização de Blocos -->
-          <Button Classes="tool-btn" ToolTip.Tip="Adicionar bloco abaixo" Command="{Binding AddBlockBelowCommand}">
-            <controls:IconGlyphControl IconKey="plus-lg" IconType="BootstrapIcon" GlyphSize="14" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Mover bloco para cima" Command="{Binding MoveActiveBlockUpCommand}">
-            <controls:IconGlyphControl IconKey="arrow-up" IconType="BootstrapIcon" GlyphSize="14" />
-          </Button>
-          <Button Classes="tool-btn" ToolTip.Tip="Mover bloco para baixo" Command="{Binding MoveActiveBlockDownCommand}">
-            <controls:IconGlyphControl IconKey="arrow-down" IconType="BootstrapIcon" GlyphSize="14" />
-          </Button>
-        </StackPanel>
-      </ScrollViewer>
+            <!-- Organização de Blocos -->
+            <Button Classes="tool-btn" ToolTip.Tip="Adicionar bloco abaixo" Command="{Binding AddBlockBelowCommand}">
+              <controls:IconGlyphControl IconKey="plus-lg" IconType="BootstrapIcon" GlyphSize="14" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Mover bloco para cima" Command="{Binding MoveActiveBlockUpCommand}">
+              <controls:IconGlyphControl IconKey="arrow-up" IconType="BootstrapIcon" GlyphSize="14" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Mover bloco para baixo" Command="{Binding MoveActiveBlockDownCommand}">
+              <controls:IconGlyphControl IconKey="arrow-down" IconType="BootstrapIcon" GlyphSize="14" />
+            </Button>
+          </StackPanel>
+        </Panel>
+
+        <Button x:Name="ToolbarOverflowButton"
+                Grid.Column="1"
+                Classes="tool-btn"
+                IsVisible="False"
+                MinWidth="34"
+                Height="30"
+                Padding="6,4"
+                Click="OnToolbarOverflowButtonClick"
+                ToolTip.Tip="Mais formatações e ações">
+          <StackPanel Orientation="Horizontal" Spacing="2.5" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <Ellipse Width="3.5" Height="3.5" Fill="{Binding $parent[Button].Foreground}" />
+            <Ellipse Width="3.5" Height="3.5" Fill="{Binding $parent[Button].Foreground}" />
+            <Ellipse Width="3.5" Height="3.5" Fill="{Binding $parent[Button].Foreground}" />
+          </StackPanel>
+          <FlyoutBase.AttachedFlyout>
+            <Flyout Placement="BottomEdgeAlignedRight"
+                    ShowMode="Transient">
+              <Border Background="{DynamicResource CardBackgroundBrush}"
+                      BorderBrush="{DynamicResource BorderSubtleBrush}"
+                      BorderThickness="1"
+                      CornerRadius="10"
+                      Padding="6"
+                      MinWidth="230"
+                      MaxWidth="320">
+                <ScrollViewer MaxHeight="360"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                  <StackPanel x:Name="ToolbarOverflowItemsPanel" Spacing="2" />
+                </ScrollViewer>
+              </Border>
+            </Flyout>
+          </FlyoutBase.AttachedFlyout>
+        </Button>
+      </Grid>
     </Border>
 
     <!-- Alerta de Validação de Arquivo/Anexo -->
@@ -195,7 +256,7 @@
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
           <Button Grid.Column="0"
                   Command="{Binding ChangeNoteIconCommand}"
-                  ToolTip.Tip="Alterar ícone da nota (Bootstrap Icons ou Emoji)"
+                  ToolTip.Tip="Alterar ícone da nota (Ícones ou Emoji)"
                   Background="{DynamicResource SurfaceSubtleBrush}"
                   CornerRadius="10"
                   Width="46"
@@ -360,34 +421,16 @@
                     </StackPanel>
                   </Border>
 
-                  <!-- Blocos de Texto / Título / Lista / Checklist / Citação -->
-                  <Grid IsVisible="{Binding IsStandardTextBlock}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                    <Panel Grid.Column="0" VerticalAlignment="Top" Margin="0,2,0,0">
-                      <Border IsVisible="{Binding IsQuote}"
-                              Width="4"
-                              MinHeight="24"
-                              CornerRadius="2"
-                              Background="{DynamicResource AccentPrimaryBrush}"
-                              Margin="4,0,4,0" />
-                      <TextBlock IsVisible="{Binding IsBulleted}"
-                                 Text="•"
-                                 FontSize="18"
-                                 FontWeight="Bold"
-                                 Margin="6,0,2,0"
-                                 Foreground="{DynamicResource TextSecondaryBrush}" />
-                      <TextBlock IsVisible="{Binding IsNumbered}"
-                                 Text="{Binding ListNumberLabel}"
-                                 FontSize="14"
-                                 FontWeight="SemiBold"
-                                 Margin="4,3,2,0"
-                                 Foreground="{DynamicResource TextSecondaryBrush}" />
-                      <CheckBox IsVisible="{Binding IsChecklist}"
-                                IsChecked="{Binding IsChecked}"
-                                Focusable="False"
-                                MinWidth="20"
-                                Padding="0"
-                                Margin="2,0,0,0" />
-                    </Panel>
+                  <!-- Blocos de Texto / Título / Citação (multi-linha no mesmo container via Shift+Enter) -->
+                  <Grid IsVisible="{Binding IsNonListTextBlock}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Border Grid.Column="0"
+                            IsVisible="{Binding IsQuote}"
+                            Width="4"
+                            MinHeight="24"
+                            CornerRadius="2"
+                            VerticalAlignment="Stretch"
+                            Background="{DynamicResource AccentPrimaryBrush}"
+                            Margin="4,2,4,2" />
 
                     <Panel Grid.Column="1" VerticalAlignment="Center">
                       <controls:RichBlockTextPresenter IsVisible="{Binding !IsEditing}"
@@ -408,10 +451,65 @@
                                FontWeight="{Binding BlockFontWeight}"
                                FontFamily="{Binding BlockFontFamily}"
                                AcceptsReturn="True"
+                               TextChanged="OnBlockTextBoxTextChanged"
                                GotFocus="OnBlockTextBoxGotFocus"
                                LostFocus="OnBlockTextBoxLostFocus" />
                     </Panel>
                   </Grid>
+
+                  <!-- Containers de Lista e Checklist (Shift+Enter gera nova caixinha/marcador na linha de baixo no mesmo container) -->
+                  <ItemsControl IsVisible="{Binding IsListContainer}" ItemsSource="{Binding Lines}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:NoteBlockLineViewModel">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,1">
+                          <Panel Grid.Column="0" VerticalAlignment="Top" Margin="0,2,0,0">
+                            <TextBlock IsVisible="{Binding IsBulleted}"
+                                       Text="•"
+                                       FontSize="18"
+                                       FontWeight="Bold"
+                                       Margin="6,0,2,0"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock IsVisible="{Binding IsNumbered}"
+                                       Text="{Binding ListNumberLabel}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Margin="4,3,2,0"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <CheckBox IsVisible="{Binding IsChecklist}"
+                                      IsChecked="{Binding IsChecked}"
+                                      Focusable="False"
+                                      MinWidth="20"
+                                      Padding="0"
+                                      Margin="2,0,0,0" />
+                          </Panel>
+
+                          <Panel Grid.Column="1" VerticalAlignment="Center">
+                            <controls:RichBlockTextPresenter IsVisible="{Binding !IsEditing}"
+                                                             Runs="{Binding Runs}"
+                                                             IsStrikedOut="{Binding IsChecked}"
+                                                             EmptyPlaceholder="{Binding BlockPlaceholder}"
+                                                             FontSize="{Binding BlockFontSize}"
+                                                             FontWeight="{Binding BlockFontWeight}"
+                                                             FontFamily="{Binding BlockFontFamily}"
+                                                             Margin="0,2"
+                                                             Cursor="IBeam" />
+
+                            <TextBox Classes="block-input"
+                                     IsVisible="{Binding IsEditing}"
+                                     Text="{Binding RawMarkupText}"
+                                     PlaceholderText="{Binding BlockPlaceholder}"
+                                     FontSize="{Binding BlockFontSize}"
+                                     FontWeight="{Binding BlockFontWeight}"
+                                     FontFamily="{Binding BlockFontFamily}"
+                                     AcceptsReturn="False"
+                                     TextChanged="OnBlockTextBoxTextChanged"
+                                     GotFocus="OnBlockTextBoxGotFocus"
+                                     LostFocus="OnBlockTextBoxLostFocus" />
+                          </Panel>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                   </Panel>
 
                   <!-- Menu de interação independente da linha (Duplicar / Excluir) -->
@@ -441,5 +539,31 @@
         <Border x:Name="TrailingCanvasSpacer" Height="140" Background="Transparent" />
       </StackPanel>
     </ScrollViewer>
+
+    <!-- Rodapé da Nota: Última atualização e Status de salvamento -->
+    <Border Grid.Row="3"
+            Background="{DynamicResource ListPaneBackgroundBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="16,7">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding UpdatedAt, Converter={x:Static conv:DateTimeOffsetDisplayConverter.Instance}, StringFormat='Atualizada: {0}'}"
+                   FontSize="11"
+                   TextTrimming="CharacterEllipsis"
+                   Foreground="{DynamicResource TextMutedBrush}"
+                   VerticalAlignment="Center" />
+
+        <Border Grid.Column="1"
+                Background="{DynamicResource SurfaceSubtleBrush}"
+                CornerRadius="6"
+                Padding="8,3"
+                VerticalAlignment="Center">
+          <TextBlock Text="{Binding AutoSaveStatusText}"
+                     FontSize="11"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+        </Border>
+      </Grid>
+    </Border>
   </Grid>
 </UserControl>

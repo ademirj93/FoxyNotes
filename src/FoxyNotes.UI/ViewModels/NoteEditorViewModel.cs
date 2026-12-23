@@ -94,6 +94,7 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
     public event Action<string, IconType>? NoteIconChanged;
     public event Action<Guid>? TagRemoveRequested;
     public event Action<NoteBlockViewModel, int>? FocusBlockRequested;
+    public event Action<NoteBlockLineViewModel, int>? FocusLineRequested;
     public event Action<NoteBlockViewModel>? ShortcutAppliedRequested;
     public event Action<InlineFormatRequest>? InlineFormatRequested;
     public event Action<TextInsertRequest>? TextInsertRequested;
@@ -251,7 +252,7 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
         }
     }
 
-    public void SetActiveBlock(NoteBlockViewModel? block)
+    public void SetActiveBlock(NoteBlockViewModel? block, NoteBlockLineViewModel? preferredLine = null)
     {
         if (ActiveBlock is not null && ActiveBlock != block)
         {
@@ -259,7 +260,30 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
         }
 
         ActiveBlock = block;
-        if (block is not null && block.IsTextEditable && !block.IsEditing)
+        if (block is null || !block.IsTextEditable)
+        {
+            return;
+        }
+
+        if (block.IsListContainer && block.Lines.Count > 0)
+        {
+            NoteBlockLineViewModel targetLine = preferredLine is not null && block.Lines.Contains(preferredLine)
+                ? preferredLine
+                : (block.ActiveLine is not null && block.Lines.Contains(block.ActiveLine)
+                    ? block.ActiveLine
+                    : block.Lines[0]);
+
+            foreach (NoteBlockLineViewModel l in block.Lines)
+            {
+                l.IsEditing = ReferenceEquals(l, targetLine);
+            }
+
+            block.ActiveLine = targetLine;
+            block.IsEditing = true;
+            return;
+        }
+
+        if (!block.IsEditing)
         {
             block.IsEditing = true;
         }
@@ -274,22 +298,111 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
         }
 
         SetActiveBlock(first);
-        FocusBlockRequested?.Invoke(first, first.RawMarkupText?.Length ?? 0);
+        if (first.IsListContainer && first.ActiveLine is not null)
+        {
+            FocusLineRequested?.Invoke(first.ActiveLine, first.ActiveLine.RawMarkupText?.Length ?? 0);
+        }
+        else
+        {
+            FocusBlockRequested?.Invoke(first, first.RawMarkupText?.Length ?? 0);
+        }
     }
 
-    public void EndEditingIfInactive(NoteBlockViewModel block)
+    public void EndEditingIfInactive(NoteBlockViewModel block, NoteBlockLineViewModel? line = null)
     {
+        if (line is not null)
+        {
+            if (!block.IsListContainer)
+            {
+                return;
+            }
+
+            line.IsEditing = false;
+            if (!block.Lines.Any(l => l.IsEditing) && ActiveBlock == block)
+            {
+                block.IsEditing = false;
+            }
+            return;
+        }
+
+        if (block.IsListContainer)
+        {
+            return;
+        }
+
         if (ActiveBlock == block)
         {
             block.IsEditing = false;
         }
     }
 
-    public void SplitBlock(NoteBlockViewModel block, int caretIndex)
+    public void SplitBlock(NoteBlockViewModel block, int caretIndex, NoteBlockLineViewModel? line = null)
     {
         int index = Blocks.IndexOf(block);
         if (index < 0)
         {
+            return;
+        }
+
+        if (block.IsListContainer && block.Lines.Count > 1)
+        {
+            NoteBlockLineViewModel targetLine = line is not null && block.Lines.Contains(line)
+                ? line
+                : (block.ActiveLine is not null && block.Lines.Contains(block.ActiveLine)
+                    ? block.ActiveLine
+                    : block.Lines[^1]);
+
+            int lineIndex = block.Lines.IndexOf(targetLine);
+            string lineText = targetLine.RawMarkupText ?? string.Empty;
+            int clampedLineCaret = Math.Clamp(caretIndex, 0, lineText.Length);
+
+            if (lineIndex == block.Lines.Count - 1 && string.IsNullOrEmpty(lineText))
+            {
+                block.Lines.RemoveAt(lineIndex);
+                NoteBlockViewModel trailingParagraph = CreateBlockViewModel(NoteBlock.Paragraph());
+                Blocks.Insert(index + 1, trailingParagraph);
+                RecomputeListIndices();
+                SetActiveBlock(trailingParagraph);
+                FocusBlockRequested?.Invoke(trailingParagraph, 0);
+                RaiseModified();
+                return;
+            }
+
+            string lineBefore = lineText[..clampedLineCaret];
+            string lineAfter = lineText[clampedLineCaret..];
+            targetLine.SetRawTextSilent(lineBefore);
+
+            var movedItems = new List<NoteBlockItem>();
+            for (int i = lineIndex + 1; i < block.Lines.Count; i++)
+            {
+                movedItems.Add(block.Lines[i].ToBlockItem());
+            }
+
+            while (block.Lines.Count > lineIndex + 1)
+            {
+                block.Lines.RemoveAt(block.Lines.Count - 1);
+            }
+
+            IReadOnlyList<NoteBlockItem>? extraItems = movedItems.Count > 0 ? movedItems : null;
+            NoteBlockViewModel splitNextBlock = CreateBlockViewModel(new NoteBlock(
+                Guid.CreateVersion7(),
+                block.BlockType,
+                InlineMarkupParser.Parse(lineAfter),
+                IsChecked: false,
+                ExtraItems: extraItems));
+
+            Blocks.Insert(index + 1, splitNextBlock);
+            RecomputeListIndices();
+            SetActiveBlock(splitNextBlock, splitNextBlock.Lines.FirstOrDefault());
+            if (splitNextBlock.Lines.Count > 0)
+            {
+                FocusLineRequested?.Invoke(splitNextBlock.Lines[0], 0);
+            }
+            else
+            {
+                FocusBlockRequested?.Invoke(splitNextBlock, 0);
+            }
+            RaiseModified();
             return;
         }
 
@@ -324,15 +437,65 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
         Blocks.Insert(index + 1, nextBlock);
         RecomputeListIndices();
         SetActiveBlock(nextBlock);
-        FocusBlockRequested?.Invoke(nextBlock, 0);
+        if (nextBlock.IsListContainer && nextBlock.Lines.Count > 0)
+        {
+            FocusLineRequested?.Invoke(nextBlock.Lines[0], 0);
+        }
+        else
+        {
+            FocusBlockRequested?.Invoke(nextBlock, 0);
+        }
         RaiseModified();
     }
 
-    public int ApplySoftLineBreak(NoteBlockViewModel block, int selectionStart, int selectionEnd)
+    public int ApplySoftLineBreak(NoteBlockViewModel block, int selectionStart, int selectionEnd) =>
+        ApplySoftLineBreak(block, block.ActiveLine, selectionStart, selectionEnd);
+
+    public int ApplySoftLineBreak(
+        NoteBlockViewModel block,
+        NoteBlockLineViewModel? line,
+        int selectionStart,
+        int selectionEnd)
     {
         if (!block.IsTextEditable || block.IsCode || !Blocks.Contains(block))
         {
             return Math.Max(0, selectionStart);
+        }
+
+        if (block.IsListContainer && block.Lines.Count > 0)
+        {
+            NoteBlockLineViewModel targetLine = line is not null && block.Lines.Contains(line)
+                ? line
+                : (block.ActiveLine is not null && block.Lines.Contains(block.ActiveLine)
+                    ? block.ActiveLine
+                    : block.Lines[^1]);
+
+            int lineIndex = block.Lines.IndexOf(targetLine);
+            string lineText = targetLine.RawMarkupText ?? string.Empty;
+            int lineStart = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, lineText.Length);
+            int lineEnd = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, lineText.Length);
+
+            string before = lineText[..lineStart];
+            string after = lineText[lineEnd..];
+
+            targetLine.SetRawTextSilent(before);
+            if (lineIndex == 0)
+            {
+                block.SetRawTextWithoutShortcut(before);
+            }
+
+            var newLine = new NoteBlockLineViewModel(
+                Guid.CreateVersion7(),
+                block,
+                InlineMarkupParser.Parse(after),
+                isChecked: false);
+
+            block.Lines.Insert(lineIndex + 1, newLine);
+            RecomputeListIndices();
+            SetActiveBlock(block, newLine);
+            FocusLineRequested?.Invoke(newLine, 0);
+            RaiseModified();
+            return -1;
         }
 
         string text = block.RawMarkupText ?? string.Empty;
@@ -344,6 +507,52 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
         SetActiveBlock(block);
         RaiseModified();
         return start + 1;
+    }
+
+    public void HandleLineBackspaceAtStart(NoteBlockViewModel block, NoteBlockLineViewModel line)
+    {
+        int lineIdx = block.Lines.IndexOf(line);
+        if (lineIdx <= 0)
+        {
+            HandleBackspaceAtStart(block);
+            return;
+        }
+
+        NoteBlockLineViewModel prevLine = block.Lines[lineIdx - 1];
+        string prevText = prevLine.RawMarkupText ?? string.Empty;
+        string currentText = line.RawMarkupText ?? string.Empty;
+        int joinCaret = prevText.Length;
+
+        if (!string.IsNullOrEmpty(currentText))
+        {
+            string joined = prevText + currentText;
+            prevLine.SetRawTextSilent(joined);
+            if (lineIdx - 1 == 0)
+            {
+                block.SetRawTextWithoutShortcut(joined);
+            }
+        }
+
+        block.Lines.RemoveAt(lineIdx);
+        RecomputeListIndices();
+        SetActiveBlock(block, prevLine);
+        FocusLineRequested?.Invoke(prevLine, joinCaret);
+        RaiseModified();
+    }
+
+    public void MoveLineFocusRelative(NoteBlockViewModel block, NoteBlockLineViewModel line, int delta)
+    {
+        int lineIdx = block.Lines.IndexOf(line);
+        int nextLineIdx = lineIdx + delta;
+        if (nextLineIdx >= 0 && nextLineIdx < block.Lines.Count)
+        {
+            NoteBlockLineViewModel targetLine = block.Lines[nextLineIdx];
+            SetActiveBlock(block, targetLine);
+            FocusLineRequested?.Invoke(targetLine, delta < 0 ? (targetLine.RawMarkupText?.Length ?? 0) : 0);
+            return;
+        }
+
+        MoveFocusRelative(block, delta);
     }
 
     public void HandleBackspaceAtStart(NoteBlockViewModel block)
@@ -396,8 +605,25 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
         if (targetIndex >= 0 && targetIndex < Blocks.Count)
         {
             NoteBlockViewModel target = Blocks[targetIndex];
-            SetActiveBlock(target);
-            FocusBlockRequested?.Invoke(target, delta < 0 ? (target.RawMarkupText?.Length ?? 0) : 0);
+            NoteBlockLineViewModel? preferred = target.IsListContainer && target.Lines.Count > 0
+                ? (delta < 0 ? target.Lines[^1] : target.Lines[0])
+                : null;
+            FocusTargetBlock(target, atEnd: delta < 0, preferredLine: preferred);
+        }
+    }
+
+    private void FocusTargetBlock(NoteBlockViewModel target, bool atEnd, NoteBlockLineViewModel? preferredLine = null)
+    {
+        SetActiveBlock(target, preferredLine);
+        if (target.IsListContainer && target.ActiveLine is not null)
+        {
+            int caret = atEnd ? (target.ActiveLine.RawMarkupText?.Length ?? 0) : 0;
+            FocusLineRequested?.Invoke(target.ActiveLine, caret);
+        }
+        else
+        {
+            int caret = atEnd ? (target.RawMarkupText?.Length ?? 0) : 0;
+            FocusBlockRequested?.Invoke(target, caret);
         }
     }
 
@@ -408,15 +634,12 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
             NoteBlockViewModel added = CreateBlockViewModel(NoteBlock.Paragraph());
             Blocks.Add(added);
             RecomputeListIndices();
-            SetActiveBlock(added);
-            FocusBlockRequested?.Invoke(added, 0);
+            FocusTargetBlock(added, atEnd: false);
             RaiseModified();
             return;
         }
 
-        NoteBlockViewModel last = Blocks[^1];
-        SetActiveBlock(last);
-        FocusBlockRequested?.Invoke(last, last.RawMarkupText?.Length ?? 0);
+        FocusTargetBlock(Blocks[^1], atEnd: true);
     }
 
     [RelayCommand]
@@ -509,8 +732,7 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
 
         target.BlockType = blockType;
         RecomputeListIndices();
-        SetActiveBlock(target);
-        FocusBlockRequested?.Invoke(target, target.RawMarkupText?.Length ?? 0);
+        FocusTargetBlock(target, atEnd: true);
     }
 
     [RelayCommand]
@@ -857,8 +1079,21 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
         {
             if (block.BlockType == NoteBlockType.NumberedList)
             {
-                counter++;
-                block.ListIndex = counter;
+                if (block.Lines.Count == 0)
+                {
+                    counter++;
+                    block.ListIndex = counter;
+                }
+                else
+                {
+                    int firstIndex = counter + 1;
+                    foreach (NoteBlockLineViewModel line in block.Lines)
+                    {
+                        counter++;
+                        line.ListIndex = counter;
+                    }
+                    block.ListIndex = firstIndex;
+                }
             }
             else
             {

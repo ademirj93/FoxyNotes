@@ -2,7 +2,7 @@
 ; Preserva integralmente os dados do usuário em {localappdata}\FoxyNotes
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.1"
+  #define MyAppVersion "1.0.2"
 #endif
 
 #ifndef PublishDir

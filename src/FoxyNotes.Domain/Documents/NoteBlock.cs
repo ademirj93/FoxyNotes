@@ -1,5 +1,14 @@
 namespace FoxyNotes.Domain.Documents;
 
+public sealed record NoteBlockItem(
+    Guid Id,
+    IReadOnlyList<TextRun> Runs,
+    bool IsChecked = false)
+{
+    public string ExtractPlainText() =>
+        Runs.Count == 0 ? string.Empty : string.Concat(Runs.Select(r => r.Text));
+}
+
 public sealed record NoteBlock(
     Guid Id,
     NoteBlockType Type,
@@ -7,7 +16,8 @@ public sealed record NoteBlock(
     bool IsChecked = false,
     string? Language = null,
     Guid? AttachmentId = null,
-    string? Caption = null)
+    string? Caption = null,
+    IReadOnlyList<NoteBlockItem>? ExtraItems = null)
 {
     public static NoteBlock Paragraph(string text = "") =>
         new(Guid.CreateVersion7(), NoteBlockType.Paragraph, [new TextRun(text)]);
@@ -59,6 +69,13 @@ public sealed record NoteBlock(
             return Caption.Trim();
         }
 
-        return runsText;
+        if (ExtraItems is null || ExtraItems.Count == 0)
+        {
+            return runsText;
+        }
+
+        return string.Join(
+            '\n',
+            new[] { runsText }.Concat(ExtraItems.Select(item => item.ExtractPlainText())));
     }
 }

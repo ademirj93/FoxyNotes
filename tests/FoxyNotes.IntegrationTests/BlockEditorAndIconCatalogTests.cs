@@ -43,15 +43,15 @@ public sealed class BlockEditorAndIconCatalogTests
     }
 
     [Theory]
-    [InlineData("# ", NoteBlockType.Heading1, false)]
-    [InlineData("## ", NoteBlockType.Heading2, false)]
-    [InlineData("### ", NoteBlockType.Heading3, false)]
-    [InlineData("- ", NoteBlockType.BulletedList, false)]
-    [InlineData("1. ", NoteBlockType.NumberedList, false)]
-    [InlineData("[] ", NoteBlockType.Checklist, false)]
-    [InlineData("[x] ", NoteBlockType.Checklist, true)]
-    [InlineData("> ", NoteBlockType.Quote, false)]
-    [InlineData("```", NoteBlockType.Code, false)]
+    [InlineData("\\# ", NoteBlockType.Heading1, false)]
+    [InlineData("\\## ", NoteBlockType.Heading2, false)]
+    [InlineData("\\### ", NoteBlockType.Heading3, false)]
+    [InlineData("\\- ", NoteBlockType.BulletedList, false)]
+    [InlineData("\\1. ", NoteBlockType.NumberedList, false)]
+    [InlineData("\\[] ", NoteBlockType.Checklist, false)]
+    [InlineData("\\[x] ", NoteBlockType.Checklist, true)]
+    [InlineData("\\> ", NoteBlockType.Quote, false)]
+    [InlineData("\\```", NoteBlockType.Code, false)]
     public void Block_Markdown_Shortcut_Should_Transform_Paragraph_Type(
         string shortcut,
         NoteBlockType expectedType,
@@ -64,6 +64,31 @@ public sealed class BlockEditorAndIconCatalogTests
         Assert.Equal(expectedType, blockVm.BlockType);
         Assert.Equal(expectedChecked, blockVm.IsChecked);
         Assert.Equal(string.Empty, blockVm.RawMarkupText);
+    }
+
+    [Theory]
+    [InlineData("# ")]
+    [InlineData("## ")]
+    [InlineData("### ")]
+    [InlineData("- ")]
+    [InlineData("* ")]
+    [InlineData("1. ")]
+    [InlineData("[] ")]
+    [InlineData("[ ] ")]
+    [InlineData("[x] ")]
+    [InlineData("> ")]
+    [InlineData("```")]
+    [InlineData("---")]
+    [InlineData("todo Comprar café")]
+    [InlineData("h1 Título sem barra")]
+    public void Unescaped_Prefixes_Should_Remain_Literal_Paragraph_Text(string input)
+    {
+        var blockVm = new NoteBlockViewModel(NoteBlock.Paragraph()) { IsEditing = true };
+
+        blockVm.RawMarkupText = input;
+
+        Assert.Equal(NoteBlockType.Paragraph, blockVm.BlockType);
+        Assert.Equal(input, blockVm.RawMarkupText);
     }
 
     [Fact]
@@ -238,7 +263,7 @@ public sealed class BlockEditorAndIconCatalogTests
     [InlineData("\\> ", NoteBlockType.Quote, false, "")]
     [InlineData("\\```", NoteBlockType.Code, false, "")]
     [InlineData("\\h1 Meu Título", NoteBlockType.Heading1, false, "Meu Título")]
-    [InlineData("# Título direto", NoteBlockType.Heading1, false, "Título direto")]
+    [InlineData("\\code Console.WriteLine();", NoteBlockType.Code, false, "Console.WriteLine();")]
     [InlineData("\\todo Comprar café", NoteBlockType.Checklist, false, "Comprar café")]
     public void Backslash_And_Prefixed_Aliases_Should_Activate_Block_And_Remove_Alias(
         string input,
@@ -331,7 +356,11 @@ public sealed class BlockEditorAndIconCatalogTests
             "Checklist Multilinha",
             new NoteDocument(
                 NoteDocument.CurrentSchemaVersion,
-                [NoteBlock.Checklist("Comprar café", isChecked: true)]),
+                [
+                    NoteBlock.Checklist("Comprar café", isChecked: true),
+                    NoteBlock.Paragraph("Linha 1"),
+                    NoteBlock.NumberedList("Passo A")
+                ]),
             "📝",
             IconType.Emoji,
             false,
@@ -343,23 +372,103 @@ public sealed class BlockEditorAndIconCatalogTests
             SyncStatus.LocalOnly,
             []));
 
-        NoteBlockViewModel block = Assert.Single(editor.Blocks);
-        int caretAfter = editor.ApplySoftLineBreak(block, block.RawMarkupText.Length, block.RawMarkupText.Length);
+        // 1. Checklist + Shift+Enter -> adds a NEW checkbox line INSIDE the exact same container
+        NoteBlockViewModel checkBlock = editor.Blocks[0];
+        editor.SetActiveBlock(checkBlock, checkBlock.Lines[0]);
+        int checkResult = editor.ApplySoftLineBreak(
+            checkBlock,
+            checkBlock.Lines[0],
+            checkBlock.Lines[0].RawMarkupText.Length,
+            checkBlock.Lines[0].RawMarkupText.Length);
 
-        // Keeps exact same block count, type (Checklist), and checked state while adding newline
-        Assert.Single(editor.Blocks);
-        Assert.Equal(NoteBlockType.Checklist, block.BlockType);
-        Assert.True(block.IsChecked);
-        Assert.Equal("Comprar café\n", block.RawMarkupText);
-        Assert.Equal("Comprar café\n".Length, caretAfter);
+        Assert.Equal(-1, checkResult);
+        Assert.Equal(3, editor.Blocks.Count);
+        Assert.Equal(2, checkBlock.Lines.Count);
+        Assert.True(checkBlock.Lines[0].IsChecked);
+        Assert.False(checkBlock.Lines[1].IsChecked);
+        Assert.Same(checkBlock.Lines[1], checkBlock.ActiveLine);
+        checkBlock.Lines[1].SetRawTextSilent("Filtro nº 103");
 
-        block.SetRawTextWithoutShortcut("Comprar café\ne filtro nº 103");
+        // 2. Paragraph + Shift+Enter -> inserts newline inside same paragraph container
+        NoteBlockViewModel paraBlock = editor.Blocks[1];
+        int paraCaret = editor.ApplySoftLineBreak(paraBlock, paraBlock.RawMarkupText.Length, paraBlock.RawMarkupText.Length);
+        Assert.Equal("Linha 1\n", paraBlock.RawMarkupText);
+        Assert.Equal("Linha 1\n".Length, paraCaret);
+        paraBlock.SetRawTextWithoutShortcut("Linha 1\nLinha 2");
+
+        // 3. NumberedList + Shift+Enter -> generates item 2. inside the SAME container
+        NoteBlockViewModel numBlock = editor.Blocks[2];
+        editor.SetActiveBlock(numBlock, numBlock.Lines[0]);
+        editor.ApplySoftLineBreak(numBlock, numBlock.Lines[0], numBlock.Lines[0].RawMarkupText.Length, numBlock.Lines[0].RawMarkupText.Length);
+        Assert.Equal(2, numBlock.Lines.Count);
+        Assert.Equal("1.", numBlock.Lines[0].ListNumberLabel);
+        Assert.Equal("2.", numBlock.Lines[1].ListNumberLabel);
+        numBlock.Lines[1].SetRawTextSilent("Passo B");
+
+        // Round-trip through JSON compression/decompression
         NoteDocument serialized = editor.BuildDocument();
         NoteDocument restored = NoteDocument.FromJson(serialized.ToJson());
-        NoteBlock restoredBlock = Assert.Single(restored.Blocks);
-        Assert.Equal(NoteBlockType.Checklist, restoredBlock.Type);
-        Assert.True(restoredBlock.IsChecked);
-        Assert.Equal("Comprar café\ne filtro nº 103", restored.ToPlainText());
-        Assert.Equal("Comprar café\ne filtro nº 103", InlineMarkupParser.Serialize(restoredBlock.Runs));
+        Assert.Equal(3, restored.Blocks.Count);
+
+        NoteBlock restoredCheck = restored.Blocks[0];
+        Assert.Equal(NoteBlockType.Checklist, restoredCheck.Type);
+        Assert.True(restoredCheck.IsChecked);
+        Assert.NotNull(restoredCheck.ExtraItems);
+        Assert.Single(restoredCheck.ExtraItems!);
+        Assert.Equal("Filtro nº 103", restoredCheck.ExtraItems![0].ExtractPlainText());
+        Assert.False(restoredCheck.ExtraItems![0].IsChecked);
+        Assert.Equal("Comprar café\nFiltro nº 103", restoredCheck.ExtractPlainText());
+
+        NoteBlock restoredPara = restored.Blocks[1];
+        Assert.Equal("Linha 1\nLinha 2", restoredPara.ExtractPlainText());
+
+        NoteBlock restoredNum = restored.Blocks[2];
+        Assert.Equal("Passo A\nPasso B", restoredNum.ExtractPlainText());
+
+        // Backspace at start of second line inside Checklist merges back into line 1 of same container
+        editor.HandleLineBackspaceAtStart(checkBlock, checkBlock.Lines[1]);
+        Assert.Single(checkBlock.Lines);
+        Assert.Equal("Comprar caféFiltro nº 103", checkBlock.Lines[0].RawMarkupText);
+    }
+
+    [Fact]
+    public void Only_Escaped_Checklist_Shortcut_Should_Transform_And_Clear_Alias()
+    {
+        var unescaped = new NoteBlockViewModel(NoteBlock.Paragraph()) { IsEditing = true };
+        unescaped.RawMarkupText = "[] ";
+        Assert.Equal(NoteBlockType.Paragraph, unescaped.BlockType);
+        Assert.Equal("[] ", unescaped.RawMarkupText);
+
+        var escaped = new NoteBlockViewModel(NoteBlock.Paragraph()) { IsEditing = true };
+        escaped.RawMarkupText = "\\[] ";
+        Assert.Equal(NoteBlockType.Checklist, escaped.BlockType);
+        Assert.Equal(string.Empty, escaped.RawMarkupText);
+        Assert.Single(escaped.Lines);
+        Assert.Equal(string.Empty, escaped.Lines[0].RawMarkupText);
+        Assert.True(escaped.Lines[0].IsEditing);
+    }
+
+    [Fact]
+    public void AdaptiveToolbar_Should_Fit_All_When_Wide_And_Overflow_Cleanly_Without_Trailing_Separator()
+    {
+        var items = new List<(double Width, bool IsSeparator)>
+        {
+            (30, false), (30, false), (13, true),
+            (30, false), (30, false), (13, true),
+            (30, false), (30, false)
+        };
+
+        // Wide toolbar fits every item (total = 6*30 + 2*13 + 7*2 = 220)
+        int wideVisible = FoxyNotes.UI.Controls.NoteEditorControl.ComputeVisibleToolbarCount(items, availableWidth: 250, itemSpacing: 2, overflowButtonReservedWidth: 38);
+        Assert.Equal(items.Count, wideVisible);
+
+        // Narrower width (e.g. budget = 160 - 38 = 122) stops cleanly without leaving a trailing separator
+        int narrowVisible = FoxyNotes.UI.Controls.NoteEditorControl.ComputeVisibleToolbarCount(items, availableWidth: 160, itemSpacing: 2, overflowButtonReservedWidth: 38);
+        Assert.True(narrowVisible > 0 && narrowVisible < items.Count);
+        Assert.False(items[narrowVisible - 1].IsSeparator);
+
+        // Very narrow mobile-like width keeps at least first tools without overflowing
+        int tinyVisible = FoxyNotes.UI.Controls.NoteEditorControl.ComputeVisibleToolbarCount(items, availableWidth: 105, itemSpacing: 2, overflowButtonReservedWidth: 38);
+        Assert.Equal(2, tinyVisible);
     }
 }

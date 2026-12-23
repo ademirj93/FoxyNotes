@@ -30,7 +30,7 @@
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
       <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12">
         <Button Command="{Binding OpenIconPickerCommand}"
-                ToolTip.Tip="Escolher ícone Bootstrap ou Emoji"
+                ToolTip.Tip="Escolher ícone ou Emoji"
                 Width="42"
                 Height="42"
                 CornerRadius="10"
@@ -43,7 +43,7 @@
         </Button>
         <StackPanel VerticalAlignment="Center" Spacing="2">
           <TextBlock Text="{Binding DialogTitle}" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-          <TextBlock Text="Clique no ícone ao lado para personalizar com Bootstrap Icon ou Emoji." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="Clique no ícone ao lado para personalizar com ícone ou Emoji." FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
         </StackPanel>
       </StackPanel>
 

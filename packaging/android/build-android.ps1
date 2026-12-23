@@ -1,6 +1,6 @@
 param(
-    [string]$Version = "1.0.1",
-    [int]$VersionCode = 2,
+    [string]$Version = "1.0.2",
+    [int]$VersionCode = 3,
     [string]$Configuration = "Release",
     [switch]$GeneratePlayStoreAab
 )

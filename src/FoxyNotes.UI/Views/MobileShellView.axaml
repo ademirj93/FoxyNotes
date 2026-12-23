@@ -382,12 +382,7 @@
             </StackPanel>
           </Button>
 
-          <TextBlock Grid.Column="1"
-                     Text="{Binding Shell.Editor.AutoSaveStatusText}"
-                     FontSize="11"
-                     Foreground="{DynamicResource TextMutedBrush}"
-                     VerticalAlignment="Center"
-                     HorizontalAlignment="Center" />
+          <Panel Grid.Column="1" />
 
           <Button Grid.Column="2"
                   Command="{Binding ShareActiveNoteCommand}"

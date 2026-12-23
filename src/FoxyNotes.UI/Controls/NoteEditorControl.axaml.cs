@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -11,15 +13,28 @@ namespace FoxyNotes.UI.Controls;
 
 public partial class NoteEditorControl : UserControl
 {
+    private const double OverflowButtonReservedWidth = 38.0;
+
+    private readonly Dictionary<Control, double> _toolbarNaturalWidths = [];
     private NoteEditorViewModel? _attachedViewModel;
     private TextBox? _lastFocusedBlockTextBox;
     private int _capturedSelectionStart;
     private int _capturedSelectionEnd;
+    private bool _isSyncingTextBox;
+    private int _overflowStartIndex;
+    private bool _toolbarUpdateQueued;
+
+    private Flyout? OverflowFlyout => ToolbarOverflowButton is null
+        ? null
+        : FlyoutBase.GetAttachedFlyout(ToolbarOverflowButton) as Flyout;
 
     public NoteEditorControl()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        Loaded += (_, _) => ScheduleToolbarOverflowUpdate();
+        EffectiveViewportChanged += (_, _) => ScheduleToolbarOverflowUpdate();
+        PropertyChanged += OnEditorControlPropertyChanged;
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
         BlocksItemsControl.AddHandler(
@@ -38,6 +53,7 @@ public partial class NoteEditorControl : UserControl
         if (_attachedViewModel is not null)
         {
             _attachedViewModel.FocusBlockRequested -= OnFocusBlockRequested;
+            _attachedViewModel.FocusLineRequested -= OnFocusLineRequested;
             _attachedViewModel.ShortcutAppliedRequested -= OnShortcutAppliedRequested;
             _attachedViewModel.InlineFormatRequested -= OnInlineFormatRequested;
             _attachedViewModel.TextInsertRequested -= OnTextInsertRequested;
@@ -48,11 +64,14 @@ public partial class NoteEditorControl : UserControl
         if (_attachedViewModel is not null)
         {
             _attachedViewModel.FocusBlockRequested += OnFocusBlockRequested;
+            _attachedViewModel.FocusLineRequested += OnFocusLineRequested;
             _attachedViewModel.ShortcutAppliedRequested += OnShortcutAppliedRequested;
             _attachedViewModel.InlineFormatRequested += OnInlineFormatRequested;
             _attachedViewModel.TextInsertRequested += OnTextInsertRequested;
             _attachedViewModel.GetSelectedTextSnapshot = GetActiveTextBoxSelectedText;
         }
+
+        ScheduleToolbarOverflowUpdate();
     }
 
     private string? GetActiveTextBoxSelectedText()
@@ -107,13 +126,7 @@ public partial class NoteEditorControl : UserControl
             return;
         }
 
-        NoteBlockViewModel? blockVm = (sourceVisual as StyledElement)?.DataContext as NoteBlockViewModel
-            ?? sourceVisual.GetVisualAncestors()
-                .OfType<Control>()
-                .Select(c => c.DataContext)
-                .OfType<NoteBlockViewModel>()
-                .FirstOrDefault();
-
+        (NoteBlockViewModel? blockVm, NoteBlockLineViewModel? lineVm) = ResolveDataContext(sourceVisual);
         if (blockVm is null || !blockVm.IsTextEditable)
         {
             return;
@@ -130,34 +143,103 @@ public partial class NoteEditorControl : UserControl
         if (existingTextBox is not null && existingTextBox.Classes.Contains("block-input"))
         {
             _lastFocusedBlockTextBox = existingTextBox;
-            _attachedViewModel.SetActiveBlock(blockVm);
+            _attachedViewModel.SetActiveBlock(blockVm, lineVm);
             return;
         }
 
-        bool wasEditing = blockVm.IsEditing;
-        _attachedViewModel.SetActiveBlock(blockVm);
-        if (!wasEditing || _lastFocusedBlockTextBox?.DataContext != blockVm || !_lastFocusedBlockTextBox.IsFocused)
+        bool wasEditing = lineVm?.IsEditing ?? blockVm.IsEditing;
+        _attachedViewModel.SetActiveBlock(blockVm, lineVm);
+
+        object expectedDataContext = (object?)lineVm ?? blockVm;
+        if (!wasEditing || _lastFocusedBlockTextBox?.DataContext != expectedDataContext || !_lastFocusedBlockTextBox.IsFocused)
         {
-            FocusBlockTextBox(blockVm, blockVm.RawMarkupText?.Length ?? 0, preserveFocusedCaret: false);
+            if (lineVm is not null)
+            {
+                FocusLineTextBox(lineVm, lineVm.RawMarkupText?.Length ?? 0, preserveFocusedCaret: false);
+            }
+            else
+            {
+                FocusBlockTextBox(blockVm, blockVm.RawMarkupText?.Length ?? 0, preserveFocusedCaret: false);
+            }
         }
     }
 
     private void OnBlockTextBoxGotFocus(object? sender, FocusChangedEventArgs e)
     {
-        if (sender is TextBox tb && tb.DataContext is NoteBlockViewModel blockVm)
+        if (sender is not TextBox tb)
+        {
+            return;
+        }
+
+        (NoteBlockViewModel? blockVm, NoteBlockLineViewModel? lineVm) = ResolveDataContext(tb);
+        if (blockVm is not null)
         {
             _lastFocusedBlockTextBox = tb;
-            _attachedViewModel?.SetActiveBlock(blockVm);
+            _attachedViewModel?.SetActiveBlock(blockVm, lineVm);
         }
     }
 
     private void OnBlockTextBoxLostFocus(object? sender, RoutedEventArgs e)
     {
-        if (sender is TextBox tb && tb.DataContext is NoteBlockViewModel blockVm)
+        if (sender is not TextBox tb)
         {
-            _capturedSelectionStart = tb.SelectionStart;
-            _capturedSelectionEnd = tb.SelectionEnd;
-            _attachedViewModel?.EndEditingIfInactive(blockVm);
+            return;
+        }
+
+        _capturedSelectionStart = tb.SelectionStart;
+        _capturedSelectionEnd = tb.SelectionEnd;
+
+        (NoteBlockViewModel? blockVm, NoteBlockLineViewModel? lineVm) = ResolveDataContext(tb);
+        if (blockVm is not null)
+        {
+            _attachedViewModel?.EndEditingIfInactive(blockVm, lineVm);
+        }
+    }
+
+    private void OnBlockTextBoxTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_isSyncingTextBox || sender is not TextBox tb)
+        {
+            return;
+        }
+
+        (NoteBlockViewModel? blockVm, NoteBlockLineViewModel? lineVm) = ResolveDataContext(tb);
+        if (blockVm is null || blockVm.IsCode)
+        {
+            return;
+        }
+
+        string tbText = tb.Text ?? string.Empty;
+        string vmText = lineVm is not null
+            ? (lineVm.RawMarkupText ?? string.Empty)
+            : (blockVm.RawMarkupText ?? string.Empty);
+
+        // Ensure ViewModel receives latest text if IME / platform input updated TextBox prior to binding flush.
+        if (!string.Equals(tbText, vmText, StringComparison.Ordinal))
+        {
+            if (lineVm is not null)
+            {
+                lineVm.RawMarkupText = tbText;
+                vmText = lineVm.RawMarkupText ?? string.Empty;
+            }
+            else
+            {
+                blockVm.RawMarkupText = tbText;
+                vmText = blockVm.RawMarkupText ?? string.Empty;
+            }
+        }
+
+        // If shortcut cleared or rewrote ViewModel text, immediately clear/sync TextBox synchronously and on next input tick.
+        if (!string.Equals(tb.Text ?? string.Empty, vmText, StringComparison.Ordinal))
+        {
+            SyncTextBoxText(tb, vmText);
+            Dispatcher.UIThread.Post(() =>
+            {
+                string latestExpected = lineVm is not null
+                    ? (lineVm.RawMarkupText ?? string.Empty)
+                    : (blockVm.RawMarkupText ?? string.Empty);
+                SyncTextBoxText(tb, latestExpected);
+            }, DispatcherPriority.Input);
         }
     }
 
@@ -169,12 +251,13 @@ public partial class NoteEditorControl : UserControl
         }
 
         TextBox? tb = sourceVisual as TextBox ?? sourceVisual.FindAncestorOfType<TextBox>(true);
-        if (tb is null || !tb.Classes.Contains("block-input") || tb.DataContext is not NoteBlockViewModel blockVm)
+        if (tb is null || !tb.Classes.Contains("block-input"))
         {
             return;
         }
 
-        if (blockVm.IsCode)
+        (NoteBlockViewModel? blockVm, NoteBlockLineViewModel? lineVm) = ResolveDataContext(tb);
+        if (blockVm is null || blockVm.IsCode)
         {
             return;
         }
@@ -184,18 +267,18 @@ public partial class NoteEditorControl : UserControl
             e.Handled = true;
             if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
             {
-                int newCaret = _attachedViewModel.ApplySoftLineBreak(blockVm, tb.SelectionStart, tb.SelectionEnd);
-                string updated = blockVm.RawMarkupText ?? string.Empty;
-                if (!string.Equals(tb.Text, updated, StringComparison.Ordinal))
+                int newCaret = _attachedViewModel.ApplySoftLineBreak(blockVm, lineVm, tb.SelectionStart, tb.SelectionEnd);
+                if (newCaret >= 0)
                 {
-                    tb.SetCurrentValue(TextBox.TextProperty, updated);
+                    string updated = lineVm is not null
+                        ? (lineVm.RawMarkupText ?? string.Empty)
+                        : (blockVm.RawMarkupText ?? string.Empty);
+                    SyncTextBoxText(tb, updated, newCaret);
                 }
-
-                tb.CaretIndex = Math.Clamp(newCaret, 0, updated.Length);
             }
             else
             {
-                _attachedViewModel.SplitBlock(blockVm, tb.CaretIndex);
+                _attachedViewModel.SplitBlock(blockVm, tb.CaretIndex, lineVm);
             }
 
             return;
@@ -204,93 +287,195 @@ public partial class NoteEditorControl : UserControl
         if (e.Key == Key.Back && tb.CaretIndex == 0 && tb.SelectionStart == tb.SelectionEnd)
         {
             e.Handled = true;
-            _attachedViewModel.HandleBackspaceAtStart(blockVm);
+            if (lineVm is not null)
+            {
+                _attachedViewModel.HandleLineBackspaceAtStart(blockVm, lineVm);
+            }
+            else
+            {
+                _attachedViewModel.HandleBackspaceAtStart(blockVm);
+            }
+
             return;
         }
 
         if (e.Key == Key.Up && tb.CaretIndex == 0)
         {
             e.Handled = true;
-            _attachedViewModel.MoveFocusRelative(blockVm, -1);
+            if (lineVm is not null)
+            {
+                _attachedViewModel.MoveLineFocusRelative(blockVm, lineVm, -1);
+            }
+            else
+            {
+                _attachedViewModel.MoveFocusRelative(blockVm, -1);
+            }
+
             return;
         }
 
         if (e.Key == Key.Down && tb.CaretIndex >= (tb.Text?.Length ?? 0))
         {
             e.Handled = true;
-            _attachedViewModel.MoveFocusRelative(blockVm, 1);
+            if (lineVm is not null)
+            {
+                _attachedViewModel.MoveLineFocusRelative(blockVm, lineVm, 1);
+            }
+            else
+            {
+                _attachedViewModel.MoveFocusRelative(blockVm, 1);
+            }
         }
     }
 
     private void OnShortcutAppliedRequested(NoteBlockViewModel block)
     {
-        Dispatcher.UIThread.Post(() =>
+        void ApplySyncAndFocus()
         {
             if (block.IsDivider)
             {
                 return;
             }
 
-            TextBox? targetBox = FindTextBoxForBlock(block);
+            TextBox? targetBox = block.IsListContainer && block.ActiveLine is not null
+                ? FindTextBoxForDataContext(block.ActiveLine)
+                : FindTextBoxForBlock(block);
+
             if (targetBox is null || !targetBox.IsVisible)
             {
                 return;
             }
 
-            string expected = block.RawMarkupText ?? string.Empty;
-            if (!string.Equals(targetBox.Text, expected, StringComparison.Ordinal))
-            {
-                targetBox.SetCurrentValue(TextBox.TextProperty, expected);
-            }
+            string expected = block.IsListContainer && block.ActiveLine is not null
+                ? (block.ActiveLine.RawMarkupText ?? string.Empty)
+                : (block.RawMarkupText ?? string.Empty);
+
+            SyncTextBoxText(targetBox, expected, expected.Length);
 
             _lastFocusedBlockTextBox = targetBox;
             if (!targetBox.IsFocused)
             {
                 targetBox.Focus();
             }
+        }
 
-            targetBox.CaretIndex = expected.Length;
-        }, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(ApplySyncAndFocus, DispatcherPriority.Input);
+        Dispatcher.UIThread.Post(ApplySyncAndFocus, DispatcherPriority.Loaded);
     }
 
     private void OnFocusBlockRequested(NoteBlockViewModel targetBlock, int caretIndex) =>
         FocusBlockTextBox(targetBlock, caretIndex, preserveFocusedCaret: false);
 
+    private void OnFocusLineRequested(NoteBlockLineViewModel targetLine, int caretIndex) =>
+        FocusLineTextBox(targetLine, caretIndex, preserveFocusedCaret: false);
+
     private void FocusBlockTextBox(NoteBlockViewModel targetBlock, int caretIndex, bool preserveFocusedCaret)
     {
         Dispatcher.UIThread.Post(() =>
         {
-            TextBox? targetBox = FindTextBoxForBlock(targetBlock);
-            if (targetBox is null || !targetBox.IsVisible)
-            {
-                return;
-            }
+            TextBox? targetBox = targetBlock.IsListContainer && targetBlock.ActiveLine is not null
+                ? FindTextBoxForDataContext(targetBlock.ActiveLine)
+                : FindTextBoxForBlock(targetBlock);
 
-            _lastFocusedBlockTextBox = targetBox;
-            bool alreadyFocused = targetBox.IsFocused;
-            if (!alreadyFocused)
-            {
-                targetBox.Focus();
-            }
-
-            if (!preserveFocusedCaret || !alreadyFocused)
-            {
-                int len = targetBox.Text?.Length ?? 0;
-                targetBox.CaretIndex = Math.Clamp(caretIndex, 0, len);
-            }
+            FocusAndPositionCaret(targetBox, caretIndex, preserveFocusedCaret);
         }, DispatcherPriority.Loaded);
+    }
+
+    private void FocusLineTextBox(NoteBlockLineViewModel targetLine, int caretIndex, bool preserveFocusedCaret)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            TextBox? targetBox = FindTextBoxForDataContext(targetLine);
+            FocusAndPositionCaret(targetBox, caretIndex, preserveFocusedCaret);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void FocusAndPositionCaret(TextBox? targetBox, int caretIndex, bool preserveFocusedCaret)
+    {
+        if (targetBox is null || !targetBox.IsVisible)
+        {
+            return;
+        }
+
+        _lastFocusedBlockTextBox = targetBox;
+        bool alreadyFocused = targetBox.IsFocused;
+        if (!alreadyFocused)
+        {
+            targetBox.Focus();
+        }
+
+        if (!preserveFocusedCaret || !alreadyFocused)
+        {
+            int len = targetBox.Text?.Length ?? 0;
+            targetBox.CaretIndex = Math.Clamp(caretIndex, 0, len);
+        }
+    }
+
+    private void SyncTextBoxText(TextBox tb, string expected, int? caretOverride = null)
+    {
+        _isSyncingTextBox = true;
+        try
+        {
+            if (!string.Equals(tb.Text ?? string.Empty, expected, StringComparison.Ordinal))
+            {
+                if (string.IsNullOrEmpty(expected))
+                {
+                    tb.Clear();
+                }
+                else
+                {
+                    tb.SetCurrentValue(TextBox.TextProperty, expected);
+                }
+            }
+
+            int targetCaret = caretOverride.HasValue
+                ? Math.Clamp(caretOverride.Value, 0, expected.Length)
+                : expected.Length;
+            tb.CaretIndex = targetCaret;
+        }
+        finally
+        {
+            _isSyncingTextBox = false;
+        }
     }
 
     private void OnInlineFormatRequested(InlineFormatRequest request)
     {
-        TextBox? tb = FindTextBoxForBlock(request.TargetBlock);
+        NoteBlockLineViewModel? activeLine = request.TargetBlock.IsListContainer
+            ? (request.TargetBlock.ActiveLine ?? request.TargetBlock.Lines.FirstOrDefault())
+            : null;
+
+        TextBox? tb = activeLine is not null
+            ? FindTextBoxForDataContext(activeLine)
+            : FindTextBoxForBlock(request.TargetBlock);
+
         if (tb is null)
         {
-            string existing = request.TargetBlock.RawMarkupText ?? string.Empty;
-            string wrapped = string.IsNullOrEmpty(existing)
-                ? $"{request.Prefix}{request.PlaceholderText}{request.Suffix}"
-                : $"{request.Prefix}{existing}{request.Suffix}";
-            request.TargetBlock.SetRawTextWithoutShortcut(wrapped);
+            if (activeLine is not null)
+            {
+                string existingLine = activeLine.RawMarkupText ?? string.Empty;
+                string wrappedLine = string.IsNullOrEmpty(existingLine)
+                    ? $"{request.Prefix}{request.PlaceholderText}{request.Suffix}"
+                    : $"{request.Prefix}{existingLine}{request.Suffix}";
+                activeLine.SetRawTextSilent(wrappedLine);
+                if (ReferenceEquals(activeLine, request.TargetBlock.Lines.FirstOrDefault()))
+                {
+                    request.TargetBlock.SetRawTextWithoutShortcut(wrappedLine);
+                }
+                else
+                {
+                    request.TargetBlock.NotifyContentModified();
+                }
+            }
+            else
+            {
+                string existing = request.TargetBlock.RawMarkupText ?? string.Empty;
+                string wrapped = string.IsNullOrEmpty(existing)
+                    ? $"{request.Prefix}{request.PlaceholderText}{request.Suffix}"
+                    : $"{request.Prefix}{existing}{request.Suffix}";
+                request.TargetBlock.SetRawTextWithoutShortcut(wrapped);
+            }
+
             return;
         }
 
@@ -330,7 +515,7 @@ public partial class NoteEditorControl : UserControl
         }
 
         string updated = string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(end));
-        request.TargetBlock.SetRawTextWithoutShortcut(updated);
+        ApplyRawTextUpdate(request.TargetBlock, activeLine, updated);
 
         Dispatcher.UIThread.Post(() =>
         {
@@ -342,11 +527,27 @@ public partial class NoteEditorControl : UserControl
 
     private void OnTextInsertRequested(TextInsertRequest request)
     {
-        TextBox? tb = FindTextBoxForBlock(request.TargetBlock);
+        NoteBlockLineViewModel? activeLine = request.TargetBlock.IsListContainer
+            ? (request.TargetBlock.ActiveLine ?? request.TargetBlock.Lines.FirstOrDefault())
+            : null;
+
+        TextBox? tb = activeLine is not null
+            ? FindTextBoxForDataContext(activeLine)
+            : FindTextBoxForBlock(request.TargetBlock);
+
         if (tb is null)
         {
-            string existing = request.TargetBlock.RawMarkupText ?? string.Empty;
-            request.TargetBlock.SetRawTextWithoutShortcut(existing + request.TextToInsert);
+            if (activeLine is not null)
+            {
+                string updatedLine = (activeLine.RawMarkupText ?? string.Empty) + request.TextToInsert;
+                ApplyRawTextUpdate(request.TargetBlock, activeLine, updatedLine);
+            }
+            else
+            {
+                string existing = request.TargetBlock.RawMarkupText ?? string.Empty;
+                request.TargetBlock.SetRawTextWithoutShortcut(existing + request.TextToInsert);
+            }
+
             return;
         }
 
@@ -357,7 +558,7 @@ public partial class NoteEditorControl : UserControl
         int end = Math.Clamp(Math.Max(rawStart, rawEnd), 0, text.Length);
 
         string updated = string.Concat(text.AsSpan(0, start), request.TextToInsert, text.AsSpan(end));
-        request.TargetBlock.SetRawTextWithoutShortcut(updated);
+        ApplyRawTextUpdate(request.TargetBlock, activeLine, updated);
 
         int caretAfter = start + request.TextToInsert.Length;
         Dispatcher.UIThread.Post(() =>
@@ -367,12 +568,59 @@ public partial class NoteEditorControl : UserControl
         }, DispatcherPriority.Loaded);
     }
 
-    private TextBox? FindTextBoxForBlock(NoteBlockViewModel block)
+    private static void ApplyRawTextUpdate(NoteBlockViewModel block, NoteBlockLineViewModel? line, string updated)
+    {
+        if (line is not null)
+        {
+            line.SetRawTextSilent(updated);
+            if (ReferenceEquals(line, block.Lines.FirstOrDefault()))
+            {
+                block.SetRawTextWithoutShortcut(updated);
+            }
+            else
+            {
+                block.NotifyContentModified();
+            }
+        }
+        else
+        {
+            block.SetRawTextWithoutShortcut(updated);
+        }
+    }
+
+    private static (NoteBlockViewModel? Block, NoteBlockLineViewModel? Line) ResolveDataContext(Visual visual)
+    {
+        NoteBlockLineViewModel? lineVm = (visual as StyledElement)?.DataContext as NoteBlockLineViewModel
+            ?? visual.GetVisualAncestors()
+                .OfType<Control>()
+                .Select(c => c.DataContext)
+                .OfType<NoteBlockLineViewModel>()
+                .FirstOrDefault();
+
+        if (lineVm is not null)
+        {
+            return (lineVm.ParentBlock, lineVm);
+        }
+
+        NoteBlockViewModel? blockVm = (visual as StyledElement)?.DataContext as NoteBlockViewModel
+            ?? visual.GetVisualAncestors()
+                .OfType<Control>()
+                .Select(c => c.DataContext)
+                .OfType<NoteBlockViewModel>()
+                .FirstOrDefault();
+
+        return (blockVm, null);
+    }
+
+    private TextBox? FindTextBoxForBlock(NoteBlockViewModel block) =>
+        FindTextBoxForDataContext(block);
+
+    private TextBox? FindTextBoxForDataContext(object dataContext)
     {
         TextBox? fallback = null;
         foreach (Visual visual in BlocksItemsControl.GetVisualDescendants())
         {
-            if (visual is TextBox tb && tb.DataContext == block && tb.Classes.Contains("block-input"))
+            if (visual is TextBox tb && tb.DataContext == dataContext && tb.Classes.Contains("block-input"))
             {
                 if (tb.IsVisible && tb.IsEffectivelyVisible)
                 {
@@ -384,6 +632,243 @@ public partial class NoteEditorControl : UserControl
         }
 
         return fallback;
+    }
+
+    private void OnEditorControlPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsVisibleProperty && e.GetNewValue<bool>())
+        {
+            ScheduleToolbarOverflowUpdate();
+        }
+    }
+
+    private void OnToolbarHostSizeChanged(object? sender, SizeChangedEventArgs e) =>
+        UpdateToolbarOverflow();
+
+    private void OnToolbarContainerSizeChanged(object? sender, SizeChangedEventArgs e) =>
+        UpdateToolbarOverflow();
+
+    private void ScheduleToolbarOverflowUpdate()
+    {
+        if (_toolbarUpdateQueued)
+        {
+            return;
+        }
+
+        _toolbarUpdateQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _toolbarUpdateQueued = false;
+            UpdateToolbarOverflow();
+        }, DispatcherPriority.Loaded);
+    }
+
+    internal void UpdateToolbarOverflow(double? overrideWidth = null)
+    {
+        if (ToolbarHostBorder is null || ToolbarContainerGrid is null || ToolbarPrimaryPanel is null || ToolbarOverflowButton is null)
+        {
+            return;
+        }
+
+        double hostInnerWidth = ToolbarHostBorder.Bounds.Width - ToolbarHostBorder.Padding.Left - ToolbarHostBorder.Padding.Right;
+        double availableWidth = overrideWidth ??
+            (hostInnerWidth > 0 ? hostInnerWidth : ToolbarContainerGrid.Bounds.Width);
+
+        if (availableWidth <= 0)
+        {
+            return;
+        }
+
+        IList<Control> children = ToolbarPrimaryPanel.Children;
+        if (children.Count == 0)
+        {
+            ToolbarOverflowButton.IsVisible = false;
+            return;
+        }
+
+        var metrics = new List<(double Width, bool IsSeparator)>(children.Count);
+        foreach (Control child in children)
+        {
+            if (!_toolbarNaturalWidths.TryGetValue(child, out double width) || width <= 0)
+            {
+                bool wasVisible = child.IsVisible;
+                if (!wasVisible)
+                {
+                    child.IsVisible = true;
+                }
+
+                child.ApplyTemplate();
+                child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                width = Math.Ceiling(child.DesiredSize.Width);
+                if (width <= 0)
+                {
+                    width = child is Border ? 13.0 : 30.0;
+                }
+                else
+                {
+                    _toolbarNaturalWidths[child] = width;
+                }
+
+                if (!wasVisible)
+                {
+                    child.IsVisible = false;
+                }
+            }
+
+            metrics.Add((width, child is Border));
+        }
+
+        double spacing = ToolbarPrimaryPanel.Spacing;
+        int visibleCount = ComputeVisibleToolbarCount(metrics, availableWidth, spacing, OverflowButtonReservedWidth);
+
+        for (int i = 0; i < children.Count; i++)
+        {
+            children[i].IsVisible = i < visibleCount;
+        }
+
+        _overflowStartIndex = visibleCount;
+        bool hasOverflow = false;
+        for (int i = visibleCount; i < children.Count; i++)
+        {
+            if (children[i] is Button)
+            {
+                hasOverflow = true;
+                break;
+            }
+        }
+
+        ToolbarOverflowButton.IsVisible = hasOverflow;
+        if (!hasOverflow && OverflowFlyout?.IsOpen == true)
+        {
+            OverflowFlyout.Hide();
+        }
+        else if (hasOverflow)
+        {
+            RebuildToolbarOverflowMenu();
+        }
+    }
+
+    internal static int ComputeVisibleToolbarCount(
+        IReadOnlyList<(double Width, bool IsSeparator)> items,
+        double availableWidth,
+        double itemSpacing,
+        double overflowButtonReservedWidth) =>
+        ResponsiveOverflowLayout.ComputeVisibleCount(
+            items,
+            availableWidth,
+            itemSpacing,
+            overflowButtonReservedWidth);
+
+    private void OnToolbarOverflowButtonClick(object? sender, RoutedEventArgs e)
+    {
+        if (ToolbarOverflowButton is null || OverflowFlyout is null)
+        {
+            return;
+        }
+
+        e.Handled = true;
+
+        if (OverflowFlyout.IsOpen)
+        {
+            OverflowFlyout.Hide();
+            return;
+        }
+
+        RebuildToolbarOverflowMenu();
+        if (ToolbarOverflowItemsPanel?.Children.Count > 0)
+        {
+            OverflowFlyout.ShowAt(ToolbarOverflowButton);
+        }
+    }
+
+    internal void RebuildToolbarOverflowMenu()
+    {
+        if (ToolbarPrimaryPanel is null || ToolbarOverflowItemsPanel is null)
+        {
+            return;
+        }
+
+        ToolbarOverflowItemsPanel.Children.Clear();
+
+        IList<Control> children = ToolbarPrimaryPanel.Children;
+        bool pendingSeparator = false;
+
+        for (int i = Math.Max(0, _overflowStartIndex); i < children.Count; i++)
+        {
+            Control child = children[i];
+            if (child is Border)
+            {
+                pendingSeparator = true;
+                continue;
+            }
+
+            if (child is not Button sourceButton)
+            {
+                continue;
+            }
+
+            if (pendingSeparator && ToolbarOverflowItemsPanel.Children.Count > 0)
+            {
+                ToolbarOverflowItemsPanel.Children.Add(new Border
+                {
+                    Height = 1,
+                    Margin = new Thickness(6, 3),
+                    [!Border.BackgroundProperty] = ToolbarHostBorder[!Border.BorderBrushProperty]
+                });
+            }
+
+            pendingSeparator = false;
+
+            string label = ToolTip.GetTip(sourceButton)?.ToString() ?? "Formatação";
+            var contentGrid = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                ColumnSpacing = 9
+            };
+
+            if (sourceButton.Content is IconGlyphControl glyph)
+            {
+                var iconCopy = new IconGlyphControl
+                {
+                    IconKey = glyph.IconKey,
+                    IconType = glyph.IconType,
+                    GlyphSize = 14,
+                    Width = 16,
+                    Height = 16,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(iconCopy, 0);
+                contentGrid.Children.Add(iconCopy);
+            }
+
+            var labelText = new TextBlock
+            {
+                Text = label,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis
+            };
+            Grid.SetColumn(labelText, 1);
+            contentGrid.Children.Add(labelText);
+
+            var menuItemButton = new Button
+            {
+                Content = contentGrid,
+                Focusable = false,
+                DataContext = sourceButton.DataContext
+            };
+            menuItemButton.Classes.Add("overflow-menu-item");
+            menuItemButton.Click += (_, _) =>
+            {
+                OverflowFlyout?.Hide();
+                if (sourceButton.Command is System.Windows.Input.ICommand command &&
+                    command.CanExecute(sourceButton.CommandParameter))
+                {
+                    command.Execute(sourceButton.CommandParameter);
+                }
+            };
+
+            ToolbarOverflowItemsPanel.Children.Add(menuItemButton);
+        }
     }
 
     private static void OnDragOver(object? sender, DragEventArgs e)

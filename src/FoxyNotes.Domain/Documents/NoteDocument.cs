@@ -181,6 +181,7 @@ public sealed record NoteDocument(
             block.Language is null &&
             !block.AttachmentId.HasValue &&
             block.Caption is null &&
+            (block.ExtraItems is null || block.ExtraItems.Count == 0) &&
             (block.Runs.Count == 0 || (block.Runs.Count == 1 && IsPlainRun(block.Runs[0]))))
         {
             writer.WriteStringValue(block.Runs.Count == 1 ? block.Runs[0].Text : string.Empty);
@@ -194,22 +195,7 @@ public sealed record NoteDocument(
             writer.WriteNumber("t", (int)block.Type);
         }
 
-        if (block.Runs.Count == 1 && IsPlainRun(block.Runs[0]))
-        {
-            if (!string.IsNullOrEmpty(block.Runs[0].Text))
-            {
-                writer.WriteString("x", block.Runs[0].Text);
-            }
-        }
-        else if (block.Runs.Count > 0)
-        {
-            writer.WriteStartArray("r");
-            for (int i = 0; i < block.Runs.Count; i++)
-            {
-                WriteCompactRun(writer, block.Runs[i]);
-            }
-            writer.WriteEndArray();
-        }
+        WriteCompactRunsFields(writer, block.Runs);
 
         if (block.IsChecked)
         {
@@ -231,7 +217,51 @@ public sealed record NoteDocument(
             writer.WriteString("p", block.Caption);
         }
 
+        if (block.ExtraItems is { Count: > 0 })
+        {
+            writer.WriteStartArray("m");
+            foreach (NoteBlockItem item in block.ExtraItems)
+            {
+                if (!item.IsChecked &&
+                    (item.Runs.Count == 0 || (item.Runs.Count == 1 && IsPlainRun(item.Runs[0]))))
+                {
+                    writer.WriteStringValue(item.Runs.Count == 1 ? item.Runs[0].Text : string.Empty);
+                    continue;
+                }
+
+                writer.WriteStartObject();
+                WriteCompactRunsFields(writer, item.Runs);
+                if (item.IsChecked)
+                {
+                    writer.WriteBoolean("c", true);
+                }
+
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+
         writer.WriteEndObject();
+    }
+
+    private static void WriteCompactRunsFields(Utf8JsonWriter writer, IReadOnlyList<TextRun> runs)
+    {
+        if (runs.Count == 1 && IsPlainRun(runs[0]))
+        {
+            if (!string.IsNullOrEmpty(runs[0].Text))
+            {
+                writer.WriteString("x", runs[0].Text);
+            }
+        }
+        else if (runs.Count > 0)
+        {
+            writer.WriteStartArray("r");
+            for (int i = 0; i < runs.Count; i++)
+            {
+                WriteCompactRun(writer, runs[i]);
+            }
+            writer.WriteEndArray();
+        }
     }
 
     private static void WriteCompactRun(Utf8JsonWriter writer, TextRun run)
@@ -315,28 +345,57 @@ public sealed record NoteDocument(
             ? pProp.GetString()
             : null;
 
-        IReadOnlyList<TextRun> runs;
+        IReadOnlyList<TextRun> runs = ParseCompactRuns(elem, type);
+
+        IReadOnlyList<NoteBlockItem>? extraItems = null;
+        if (elem.TryGetProperty("m", out JsonElement mProp) && mProp.ValueKind == JsonValueKind.Array && mProp.GetArrayLength() > 0)
+        {
+            var items = new List<NoteBlockItem>(mProp.GetArrayLength());
+            int itemIdx = 0;
+            foreach (JsonElement itemEl in mProp.EnumerateArray())
+            {
+                Guid itemId = CreateDeterministicBlockId((index + 1) * 1000 + (++itemIdx));
+                if (itemEl.ValueKind == JsonValueKind.String)
+                {
+                    items.Add(new NoteBlockItem(itemId, [new TextRun(itemEl.GetString() ?? string.Empty)]));
+                }
+                else if (itemEl.ValueKind == JsonValueKind.Object)
+                {
+                    bool itemChecked = itemEl.TryGetProperty("c", out JsonElement icProp) && icProp.ValueKind == JsonValueKind.True;
+                    IReadOnlyList<TextRun> itemRuns = ParseCompactRuns(itemEl, NoteBlockType.Paragraph);
+                    items.Add(new NoteBlockItem(itemId, itemRuns, itemChecked));
+                }
+            }
+
+            if (items.Count > 0)
+            {
+                extraItems = items;
+            }
+        }
+
+        return new NoteBlock(blockId, type, runs, isChecked, language, attachmentId, caption, extraItems);
+    }
+
+    private static IReadOnlyList<TextRun> ParseCompactRuns(JsonElement elem, NoteBlockType type)
+    {
         if (elem.TryGetProperty("x", out JsonElement xProp) && xProp.ValueKind == JsonValueKind.String)
         {
-            runs = [new TextRun(xProp.GetString() ?? string.Empty)];
+            return [new TextRun(xProp.GetString() ?? string.Empty)];
         }
-        else if (elem.TryGetProperty("r", out JsonElement rProp) && rProp.ValueKind == JsonValueKind.Array)
+
+        if (elem.TryGetProperty("r", out JsonElement rProp) && rProp.ValueKind == JsonValueKind.Array)
         {
             var runList = new List<TextRun>(rProp.GetArrayLength());
             foreach (JsonElement runEl in rProp.EnumerateArray())
             {
                 runList.Add(ParseCompactRun(runEl));
             }
-            runs = runList;
-        }
-        else
-        {
-            runs = type is NoteBlockType.Divider or NoteBlockType.Image or NoteBlockType.Attachment
-                ? []
-                : [new TextRun(string.Empty)];
+            return runList;
         }
 
-        return new NoteBlock(blockId, type, runs, isChecked, language, attachmentId, caption);
+        return type is NoteBlockType.Divider or NoteBlockType.Image or NoteBlockType.Attachment
+            ? []
+            : [new TextRun(string.Empty)];
     }
 
     private static TextRun ParseCompactRun(JsonElement runEl)

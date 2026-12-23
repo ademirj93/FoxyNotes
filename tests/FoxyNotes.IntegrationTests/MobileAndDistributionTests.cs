@@ -121,7 +121,7 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
     }
 
     [Fact]
-    public void InstalledAppVersion_Should_Be_1_0_1()
+    public void InstalledAppVersion_Should_Be_1_0_2()
     {
         string? uiInfoVer = typeof(MobileShellViewModel).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
@@ -129,7 +129,7 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
             .FirstOrDefault()
             ?.InformationalVersion;
 
-        Assert.Equal("1.0.1", uiInfoVer?.Split('+')[0]);
+        Assert.Equal("1.0.2", uiInfoVer?.Split('+')[0]);
 
         IUpdateService updateService = _serviceProvider.GetRequiredService<IUpdateService>();
         Assert.NotNull(updateService);

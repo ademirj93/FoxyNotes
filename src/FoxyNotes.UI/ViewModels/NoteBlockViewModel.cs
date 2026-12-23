@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -7,10 +8,158 @@ using FoxyNotes.Domain.Documents;
 
 namespace FoxyNotes.UI.ViewModels;
 
+public sealed partial class NoteBlockLineViewModel : ViewModelBase
+{
+    private bool _suppressNotifications;
+    private bool _runsDirty;
+
+    public NoteBlockLineViewModel(
+        Guid id,
+        NoteBlockViewModel parentBlock,
+        IReadOnlyList<TextRun> runs,
+        bool isChecked = false)
+    {
+        Id = id;
+        ParentBlock = parentBlock;
+        _isChecked = isChecked;
+        _runs = runs.Count > 0 ? runs : [new TextRun(string.Empty)];
+        _rawMarkupText = InlineMarkupParser.Serialize(_runs);
+    }
+
+    public Guid Id { get; }
+    public NoteBlockViewModel ParentBlock { get; }
+
+    [ObservableProperty]
+    private string _rawMarkupText;
+
+    [ObservableProperty]
+    private IReadOnlyList<TextRun> _runs;
+
+    [ObservableProperty]
+    private bool _isChecked;
+
+    [ObservableProperty]
+    private int _listIndex = 1;
+
+    [ObservableProperty]
+    private bool _isEditing;
+
+    public bool IsChecklist => ParentBlock.IsChecklist;
+    public bool IsBulleted => ParentBlock.IsBulleted;
+    public bool IsNumbered => ParentBlock.IsNumbered;
+    public double BlockFontSize => ParentBlock.BlockFontSize;
+    public FontWeight BlockFontWeight => ParentBlock.BlockFontWeight;
+    public string BlockFontFamily => ParentBlock.BlockFontFamily;
+    public string BlockPlaceholder => ParentBlock.BlockPlaceholder;
+    public string ListNumberLabel => $"{ListIndex}.";
+
+    public void NotifyParentStylePropertiesChanged()
+    {
+        OnPropertyChanged(nameof(IsChecklist));
+        OnPropertyChanged(nameof(IsBulleted));
+        OnPropertyChanged(nameof(IsNumbered));
+        OnPropertyChanged(nameof(BlockFontSize));
+        OnPropertyChanged(nameof(BlockFontWeight));
+        OnPropertyChanged(nameof(BlockFontFamily));
+        OnPropertyChanged(nameof(BlockPlaceholder));
+    }
+
+    public void SetRawTextSilent(string value)
+    {
+        _suppressNotifications = true;
+        try
+        {
+            RawMarkupText = value;
+            if (!IsEditing)
+            {
+                Runs = InlineMarkupParser.Parse(value);
+                _runsDirty = false;
+            }
+            else
+            {
+                _runsDirty = true;
+            }
+        }
+        finally
+        {
+            _suppressNotifications = false;
+        }
+    }
+
+    public void SetCheckedSilent(bool isChecked)
+    {
+        _suppressNotifications = true;
+        try
+        {
+            IsChecked = isChecked;
+        }
+        finally
+        {
+            _suppressNotifications = false;
+        }
+    }
+
+    public void SyncRunsIfDirty()
+    {
+        if (!_runsDirty)
+        {
+            return;
+        }
+
+        Runs = InlineMarkupParser.Parse(RawMarkupText ?? string.Empty);
+        _runsDirty = false;
+    }
+
+    public NoteBlockItem ToBlockItem()
+    {
+        SyncRunsIfDirty();
+        return new NoteBlockItem(Id, Runs, IsChecked);
+    }
+
+    partial void OnListIndexChanged(int value) => OnPropertyChanged(nameof(ListNumberLabel));
+
+    partial void OnIsCheckedChanged(bool value)
+    {
+        if (_suppressNotifications)
+        {
+            return;
+        }
+
+        ParentBlock.OnSubLineCheckedChanged(this, value);
+    }
+
+    partial void OnIsEditingChanged(bool value)
+    {
+        if (!value)
+        {
+            SyncRunsIfDirty();
+        }
+    }
+
+    partial void OnRawMarkupTextChanged(string value)
+    {
+        if (IsEditing)
+        {
+            _runsDirty = true;
+        }
+        else
+        {
+            Runs = InlineMarkupParser.Parse(value);
+            _runsDirty = false;
+        }
+
+        if (!_suppressNotifications)
+        {
+            ParentBlock.OnSubLineTextChanged(this, value);
+        }
+    }
+}
+
 public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 {
     private bool _suppressShortcuts;
     private bool _suppressNotifications;
+    private bool _syncingLineZero;
     private bool _runsDirty;
 
     public NoteBlockViewModel(
@@ -32,6 +181,18 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         RemoveAttachmentBlockCommand = removeAttachmentBlockCommand;
         DuplicateBlockCommand = duplicateBlockCommand;
         DeleteBlockCommand = deleteBlockCommand;
+
+        var primaryLine = new NoteBlockLineViewModel(block.Id, this, _runs, _isChecked);
+        Lines.Add(primaryLine);
+        ActiveLine = primaryLine;
+
+        if (block.ExtraItems is { Count: > 0 })
+        {
+            foreach (NoteBlockItem extra in block.ExtraItems)
+            {
+                Lines.Add(new NoteBlockLineViewModel(extra.Id, this, extra.Runs, extra.IsChecked));
+            }
+        }
     }
 
     public Guid Id { get; }
@@ -39,6 +200,9 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
     public ICommand? RemoveAttachmentBlockCommand { get; }
     public ICommand? DuplicateBlockCommand { get; }
     public ICommand? DeleteBlockCommand { get; }
+
+    public ObservableCollection<NoteBlockLineViewModel> Lines { get; } = [];
+    public NoteBlockLineViewModel? ActiveLine { get; set; }
 
     [ObservableProperty]
     private NoteBlockType _blockType;
@@ -88,6 +252,8 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
     public bool IsChecklist => BlockType == NoteBlockType.Checklist;
     public bool IsBulleted => BlockType == NoteBlockType.BulletedList;
     public bool IsNumbered => BlockType == NoteBlockType.NumberedList;
+    public bool IsListContainer => IsChecklist || IsBulleted || IsNumbered;
+    public bool IsNonListTextBlock => IsStandardTextBlock && !IsListContainer;
     public bool IsQuote => BlockType == NoteBlockType.Quote;
     public bool HasImagePreview => ImagePreview is not null;
 
@@ -120,7 +286,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         NoteBlockType.Checklist => "Item da checklist...",
         NoteBlockType.Quote => "Citação...",
         NoteBlockType.Code => "Escreva ou cole seu código...",
-        _ => "Escreva algo ou use #, ##, -, 1., [], > ..."
+        _ => "Escreva algo ou use \\#, \\##, \\-, \\1., \\[], \\> ..."
     };
 
     public event Action? ContentChanged;
@@ -157,7 +323,86 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         ImagePreview = null;
     }
 
-    partial void OnListIndexChanged(int value) => OnPropertyChanged(nameof(ListNumberLabel));
+    internal void OnSubLineTextChanged(NoteBlockLineViewModel line, string value)
+    {
+        if (_syncingLineZero)
+        {
+            return;
+        }
+
+        if (Lines.Count == 1 &&
+            ReferenceEquals(line, Lines[0]) &&
+            !_suppressShortcuts &&
+            BlockType != NoteBlockType.Code &&
+            TryApplyMarkdownPrefixShortcut(value))
+        {
+            return;
+        }
+
+        if (Lines.Count > 0 && ReferenceEquals(line, Lines[0]))
+        {
+            _syncingLineZero = true;
+            try
+            {
+                SetRawTextWithoutShortcut(value);
+                if (!line.IsEditing)
+                {
+                    Runs = line.Runs;
+                    _runsDirty = false;
+                }
+            }
+            finally
+            {
+                _syncingLineZero = false;
+            }
+        }
+        else if (!_suppressNotifications)
+        {
+            ContentChanged?.Invoke();
+        }
+    }
+
+    internal void OnSubLineCheckedChanged(NoteBlockLineViewModel line, bool isChecked)
+    {
+        if (_syncingLineZero)
+        {
+            return;
+        }
+
+        if (Lines.Count > 0 && ReferenceEquals(line, Lines[0]))
+        {
+            _syncingLineZero = true;
+            try
+            {
+                IsChecked = isChecked;
+            }
+            finally
+            {
+                _syncingLineZero = false;
+            }
+        }
+        else if (!_suppressNotifications)
+        {
+            ContentChanged?.Invoke();
+        }
+    }
+
+    internal void NotifyContentModified()
+    {
+        if (!_suppressNotifications)
+        {
+            ContentChanged?.Invoke();
+        }
+    }
+
+    partial void OnListIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(ListNumberLabel));
+        if (Lines.Count > 0 && Lines[0].ListIndex != value)
+        {
+            Lines[0].ListIndex = value;
+        }
+    }
 
     partial void OnImagePreviewChanged(Bitmap? value) => OnPropertyChanged(nameof(HasImagePreview));
 
@@ -169,7 +414,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         }
     }
 
-    partial void OnBlockTypeChanged(NoteBlockType value)
+    partial void OnBlockTypeChanged(NoteBlockType oldValue, NoteBlockType newValue)
     {
         OnPropertyChanged(nameof(IsDivider));
         OnPropertyChanged(nameof(IsImage));
@@ -179,12 +424,30 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsChecklist));
         OnPropertyChanged(nameof(IsBulleted));
         OnPropertyChanged(nameof(IsNumbered));
+        OnPropertyChanged(nameof(IsListContainer));
+        OnPropertyChanged(nameof(IsNonListTextBlock));
         OnPropertyChanged(nameof(IsQuote));
-        OnPropertyChanged(nameof(IsCode));
         OnPropertyChanged(nameof(BlockFontSize));
         OnPropertyChanged(nameof(BlockFontWeight));
         OnPropertyChanged(nameof(BlockFontFamily));
         OnPropertyChanged(nameof(BlockPlaceholder));
+
+        bool wasList = IsListContainerType(oldValue);
+        bool isNowList = IsListContainerType(newValue);
+
+        if (!wasList && isNowList)
+        {
+            ExpandMultilineTextIntoLinesIfNeeded();
+        }
+        else if (wasList && !isNowList)
+        {
+            CollapseLinesIntoSingleTextIfNeeded();
+        }
+
+        foreach (NoteBlockLineViewModel line in Lines)
+        {
+            line.NotifyParentStylePropertiesChanged();
+        }
 
         if (!_suppressNotifications)
         {
@@ -194,6 +457,19 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
     partial void OnIsCheckedChanged(bool value)
     {
+        if (!_syncingLineZero && Lines.Count > 0)
+        {
+            _syncingLineZero = true;
+            try
+            {
+                Lines[0].SetCheckedSilent(value);
+            }
+            finally
+            {
+                _syncingLineZero = false;
+            }
+        }
+
         if (!_suppressNotifications)
         {
             ContentChanged?.Invoke();
@@ -213,6 +489,18 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         if (!value)
         {
             SyncRunsIfDirty();
+            foreach (NoteBlockLineViewModel line in Lines)
+            {
+                line.IsEditing = false;
+            }
+        }
+        else if (IsListContainer && Lines.Count > 0 && !Lines.Any(l => l.IsEditing))
+        {
+            NoteBlockLineViewModel target = ActiveLine is not null && Lines.Contains(ActiveLine)
+                ? ActiveLine
+                : Lines[0];
+            ActiveLine = target;
+            target.IsEditing = true;
         }
     }
 
@@ -231,6 +519,19 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         {
             Runs = InlineMarkupParser.Parse(value);
             _runsDirty = false;
+        }
+
+        if (!_syncingLineZero && Lines.Count > 0)
+        {
+            _syncingLineZero = true;
+            try
+            {
+                Lines[0].SetRawTextSilent(value);
+            }
+            finally
+            {
+                _syncingLineZero = false;
+            }
         }
 
         if (!_suppressNotifications)
@@ -279,20 +580,108 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
     public NoteBlock ToDomainBlock()
     {
         SyncRunsIfDirty();
-        return BlockType switch
+
+        if (BlockType == NoteBlockType.Divider)
         {
-            NoteBlockType.Divider => new NoteBlock(Id, NoteBlockType.Divider, []),
-            NoteBlockType.Image => new NoteBlock(Id, NoteBlockType.Image, [], AttachmentId: AttachmentId, Caption: Caption),
-            NoteBlockType.Attachment => new NoteBlock(Id, NoteBlockType.Attachment, [], AttachmentId: AttachmentId, Caption: Caption ?? AttachmentFileName),
-            _ => new NoteBlock(Id, BlockType, Runs, IsChecked: IsChecked, Language: Language)
-        };
+            return new NoteBlock(Id, NoteBlockType.Divider, []);
+        }
+
+        if (BlockType == NoteBlockType.Image)
+        {
+            return new NoteBlock(Id, NoteBlockType.Image, [], AttachmentId: AttachmentId, Caption: Caption);
+        }
+
+        if (BlockType == NoteBlockType.Attachment)
+        {
+            return new NoteBlock(Id, NoteBlockType.Attachment, [], AttachmentId: AttachmentId, Caption: Caption ?? AttachmentFileName);
+        }
+
+        if (IsListContainer && Lines.Count > 0)
+        {
+            Lines[0].SyncRunsIfDirty();
+            IReadOnlyList<TextRun> firstRuns = Lines[0].Runs;
+            bool firstChecked = Lines[0].IsChecked;
+            IReadOnlyList<NoteBlockItem>? extraItems = Lines.Count > 1
+                ? Lines.Skip(1).Select(l => l.ToBlockItem()).ToList()
+                : null;
+
+            return new NoteBlock(Id, BlockType, firstRuns, IsChecked: firstChecked, Language: Language, ExtraItems: extraItems);
+        }
+
+        return new NoteBlock(Id, BlockType, Runs, IsChecked: IsChecked, Language: Language);
     }
+
+    private void ExpandMultilineTextIntoLinesIfNeeded()
+    {
+        if (Lines.Count != 1)
+        {
+            return;
+        }
+
+        string current = RawMarkupText ?? string.Empty;
+        if (!current.Contains('\n', StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        string[] parts = current.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        _syncingLineZero = true;
+        try
+        {
+            Lines[0].SetRawTextSilent(parts[0]);
+            RawMarkupText = parts[0];
+            Runs = InlineMarkupParser.Parse(parts[0]);
+            _runsDirty = false;
+            for (int i = 1; i < parts.Length; i++)
+            {
+                Lines.Add(new NoteBlockLineViewModel(
+                    Guid.CreateVersion7(),
+                    this,
+                    InlineMarkupParser.Parse(parts[i]),
+                    isChecked: false));
+            }
+        }
+        finally
+        {
+            _syncingLineZero = false;
+        }
+    }
+
+    private void CollapseLinesIntoSingleTextIfNeeded()
+    {
+        if (Lines.Count <= 1)
+        {
+            return;
+        }
+
+        string combined = string.Join("\n", Lines.Select(l => l.RawMarkupText ?? string.Empty));
+        _syncingLineZero = true;
+        try
+        {
+            while (Lines.Count > 1)
+            {
+                Lines.RemoveAt(Lines.Count - 1);
+            }
+
+            Lines[0].SetRawTextSilent(combined);
+            SetRawTextWithoutShortcut(combined);
+            Runs = InlineMarkupParser.Parse(combined);
+            _runsDirty = false;
+            ActiveLine = Lines[0];
+        }
+        finally
+        {
+            _syncingLineZero = false;
+        }
+    }
+
+    private static bool IsListContainerType(NoteBlockType type) =>
+        type is NoteBlockType.Checklist or NoteBlockType.BulletedList or NoteBlockType.NumberedList;
 
     private bool TryApplyMarkdownPrefixShortcut(string value)
     {
         if (!TryMatchBlockShortcut(
                 value,
-                allowUnescaped: BlockType == NoteBlockType.Paragraph,
                 out NoteBlockType targetType,
                 out bool checkedState,
                 out string remainingText))
@@ -302,6 +691,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
         _suppressShortcuts = true;
         _suppressNotifications = true;
+        _syncingLineZero = true;
         try
         {
             BlockType = targetType;
@@ -311,11 +701,23 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
                 ? []
                 : InlineMarkupParser.Parse(remainingText);
             _runsDirty = false;
+
+            if (Lines.Count > 0)
+            {
+                Lines[0].SetCheckedSilent(checkedState);
+                Lines[0].SetRawTextSilent(remainingText);
+                if (IsEditing && IsListContainerType(targetType))
+                {
+                    Lines[0].IsEditing = true;
+                    ActiveLine = Lines[0];
+                }
+            }
         }
         finally
         {
             _suppressShortcuts = false;
             _suppressNotifications = false;
+            _syncingLineZero = false;
         }
 
         if (targetType == NoteBlockType.Divider)
@@ -330,7 +732,6 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
     private static bool TryMatchBlockShortcut(
         string value,
-        bool allowUnescaped,
         out NoteBlockType targetType,
         out bool checkedState,
         out string remainingText)
@@ -339,18 +740,12 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         checkedState = false;
         remainingText = string.Empty;
 
-        if (string.IsNullOrEmpty(value))
+        if (string.IsNullOrEmpty(value) || value[0] != '\\')
         {
             return false;
         }
 
-        bool hasBackslash = value[0] == '\\';
-        if (!hasBackslash && !allowUnescaped)
-        {
-            return false;
-        }
-
-        string candidate = hasBackslash ? value[1..] : value;
+        string candidate = value[1..];
         if (string.IsNullOrEmpty(candidate))
         {
             return false;
@@ -398,35 +793,32 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
             }
         }
 
-        if (hasBackslash)
-        {
-            ReadOnlySpan<(string Prefix, NoteBlockType Type, bool Checked)> backslashAliases =
-            [
-                ("h1 ", NoteBlockType.Heading1, false),
-                ("h2 ", NoteBlockType.Heading2, false),
-                ("h3 ", NoteBlockType.Heading3, false),
-                ("check ", NoteBlockType.Checklist, false),
-                ("todo ", NoteBlockType.Checklist, false),
-                ("lista ", NoteBlockType.BulletedList, false),
-                ("list ", NoteBlockType.BulletedList, false),
-                ("num ", NoteBlockType.NumberedList, false),
-                ("quote ", NoteBlockType.Quote, false),
-                ("citacao ", NoteBlockType.Quote, false),
-                ("code ", NoteBlockType.Code, false),
-                ("codigo ", NoteBlockType.Code, false),
-                ("hr ", NoteBlockType.Divider, false),
-                ("div ", NoteBlockType.Divider, false)
-            ];
+        ReadOnlySpan<(string Prefix, NoteBlockType Type, bool Checked)> backslashAliases =
+        [
+            ("h1 ", NoteBlockType.Heading1, false),
+            ("h2 ", NoteBlockType.Heading2, false),
+            ("h3 ", NoteBlockType.Heading3, false),
+            ("check ", NoteBlockType.Checklist, false),
+            ("todo ", NoteBlockType.Checklist, false),
+            ("lista ", NoteBlockType.BulletedList, false),
+            ("list ", NoteBlockType.BulletedList, false),
+            ("num ", NoteBlockType.NumberedList, false),
+            ("quote ", NoteBlockType.Quote, false),
+            ("citacao ", NoteBlockType.Quote, false),
+            ("code ", NoteBlockType.Code, false),
+            ("codigo ", NoteBlockType.Code, false),
+            ("hr ", NoteBlockType.Divider, false),
+            ("div ", NoteBlockType.Divider, false)
+        ];
 
-            foreach ((string prefix, NoteBlockType type, bool isChecked) in backslashAliases)
+        foreach ((string prefix, NoteBlockType type, bool isChecked) in backslashAliases)
+        {
+            if (candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                if (candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    targetType = type;
-                    checkedState = isChecked;
-                    remainingText = type == NoteBlockType.Divider ? string.Empty : candidate[prefix.Length..];
-                    return true;
-                }
+                targetType = type;
+                checkedState = isChecked;
+                remainingText = type == NoteBlockType.Divider ? string.Empty : candidate[prefix.Length..];
+                return true;
             }
         }
 

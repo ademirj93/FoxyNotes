@@ -26,7 +26,7 @@
                        FontSize="17"
                        FontWeight="Bold"
                        Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock Text="Versão 1.0.1 • Gestos táteis, menus independentes, aliases e formatação rápida."
+            <TextBlock Text="Versão 1.0.2 • Gestos táteis, menus independentes, aliases e formatação rápida."
                        FontSize="12"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -190,7 +190,7 @@
         </StackPanel>
       </Border>
 
-      <!-- SEÇÃO 3: ATALHOS (ALIASES E PREFIXO \) -->
+      <!-- SEÇÃO 3: ATALHOS (PREFIXO \) -->
       <Border Background="{DynamicResource CardBackgroundBrush}"
               BorderBrush="{DynamicResource BorderSubtleBrush}"
               BorderThickness="1"
@@ -199,7 +199,7 @@
         <StackPanel Spacing="10">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <controls:IconGlyphControl IconKey="lightning-charge" IconType="BootstrapIcon" GlyphSize="17" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
-            <TextBlock Text="3. Atalhos de Blocos e Prefixo \"
+            <TextBlock Text="3. Atalhos de Blocos com Prefixo \"
                        FontSize="15"
                        FontWeight="Bold"
                        Foreground="{DynamicResource TextPrimaryBrush}"
@@ -207,7 +207,7 @@
           </StackPanel>
 
           <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="10">
-            <TextBlock Text="Digite o atalho no início da linha seguido de espaço. O atalho é apagado automaticamente após ativar a função. Todos os marcadores também funcionam precedidos por \ (ex.: \# , \[] , \---)."
+            <TextBlock Text="Os atalhos de bloco são ativados exclusivamente com \ no início da linha seguido de espaço (ex.: \# , \[] , \---). O atalho é apagado automaticamente após ativar a função."
                        FontSize="12"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource AccentPrimaryBrush}"
@@ -218,9 +218,9 @@
           <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="10,8">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
               <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center" MinWidth="126">
-                <TextBlock Text="#  ou  \#  ou  \h1" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
-                <TextBlock Text="##  ou  \##  ou  \h2" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="###  ou  \###  ou  \h3" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="\#  ou  \h1" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                <TextBlock Text="\##  ou  \h2" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="\###  ou  \h3" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                 <TextBlock Text="Título 1" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -234,8 +234,8 @@
           <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="10,8">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
               <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center" MinWidth="126">
-                <TextBlock Text="[]  ou  \[]  ou  \todo" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
-                <TextBlock Text="[x]  ou  \[x]" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="\[]  ou  \todo" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                <TextBlock Text="\[x]  ou  \check" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -256,8 +256,8 @@
           <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="10,8">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
               <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center" MinWidth="126">
-                <TextBlock Text="-  ou  \-  ou  \lista" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
-                <TextBlock Text="1.  ou  \1.  ou  \num" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="\-  ou  \lista" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                <TextBlock Text="\1.  ou  \num" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                 <TextBlock Text="• Lista com marcador" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -270,9 +270,9 @@
           <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="10,8">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
               <StackPanel Grid.Column="0" Spacing="5" VerticalAlignment="Center" MinWidth="126">
-                <TextBlock Text="&gt;  ou  \&gt;  ou  \quote" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
-                <TextBlock Text="```  ou  \```  ou  \code" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="---  ou  \---  ou  \hr" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="\&gt;  ou  \quote" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                <TextBlock Text="\```  ou  \code" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="\---  ou  \hr" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -315,16 +315,21 @@
               </StackPanel>
 
               <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                  <Border Grid.Column="0" Width="15" Height="15" CornerRadius="3" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1.5" VerticalAlignment="Top" Margin="0,2,0,0" />
-                  <StackPanel Grid.Column="1" Spacing="2">
-                    <TextBlock Text="Linha 1: Comprar café" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock Text="Linha 2: e filtro nº 103 (mesma caixinha!)" FontSize="12" Foreground="{DynamicResource AccentPrimaryBrush}" />
-                  </StackPanel>
-                </Grid>
+                <StackPanel Spacing="5">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Border Grid.Column="0" Width="15" Height="15" CornerRadius="3" Background="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center">
+                      <TextBlock Text="✓" FontSize="10" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="Comprar café (Shift + Enter)" FontSize="12" TextDecorations="Strikethrough" Foreground="{DynamicResource TextMutedBrush}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Border Grid.Column="0" Width="15" Height="15" CornerRadius="3" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1.5" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="Filtro nº 103 (novo box no mesmo container)" FontSize="12" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                  </Grid>
+                </StackPanel>
               </Border>
 
-              <TextBlock Text="Use Shift + Enter para continuar escrevendo dentro do mesmo container (checklist, citação ou parágrafo). O Enter normal cria uma nova linha separada abaixo."
+              <TextBlock Text="Com Shift + Enter, você permanece no mesmo container com várias linhas. Se checklist, marcadores (•) ou lista numerada estiverem ativos, uma nova caixinha/marcador é criada na linha abaixo dentro do mesmo bloco; em parágrafos, títulos e citações, continua no mesmo formato. O Enter normal cria um novo bloco separado."
                          FontSize="12"
                          TextWrapping="Wrap"
                          Foreground="{DynamicResource TextSecondaryBrush}" />

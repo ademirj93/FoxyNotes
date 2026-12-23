@@ -42,7 +42,7 @@
                      FontSize="20"
                      FontWeight="SemiBold"
                      Foreground="{DynamicResource TextPrimaryBrush}" />
-          <TextBlock Text="Escolha nome, ícone Bootstrap/Emoji e cor identificadora."
+          <TextBlock Text="Escolha nome, ícone ou emoji e cor identificadora."
                      FontSize="12"
                      Foreground="{DynamicResource TextSecondaryBrush}" />
         </StackPanel>
@@ -71,7 +71,7 @@
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Grid.Column="0" Text="Ícone" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
               <Button Grid.Column="1"
-                      Content="Escolher Bootstrap Icon / Emoji..."
+                      Content="Escolher ícone / emoji..."
                       Command="{Binding OpenIconPickerCommand}"
                       Padding="10,4"
                       FontSize="11"
