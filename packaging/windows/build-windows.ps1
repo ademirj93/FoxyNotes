@@ -1,7 +1,7 @@
 param(
     [ValidateSet("win-x64", "win-arm64")]
     [string]$RuntimeIdentifier = "win-x64",
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.0.1",
     [string]$Configuration = "Release",
     [string]$BaseUpdateUrl = "https://github.com/ademirj93/FoxyNotes/releases/latest/download",
     [string]$UpdateManifestUrl = "",

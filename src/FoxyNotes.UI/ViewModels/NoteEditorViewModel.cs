@@ -94,6 +94,7 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
     public event Action<string, IconType>? NoteIconChanged;
     public event Action<Guid>? TagRemoveRequested;
     public event Action<NoteBlockViewModel, int>? FocusBlockRequested;
+    public event Action<NoteBlockViewModel>? ShortcutAppliedRequested;
     public event Action<InlineFormatRequest>? InlineFormatRequested;
     public event Action<TextInsertRequest>? TextInsertRequested;
 
@@ -325,6 +326,24 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
         SetActiveBlock(nextBlock);
         FocusBlockRequested?.Invoke(nextBlock, 0);
         RaiseModified();
+    }
+
+    public int ApplySoftLineBreak(NoteBlockViewModel block, int selectionStart, int selectionEnd)
+    {
+        if (!block.IsTextEditable || block.IsCode || !Blocks.Contains(block))
+        {
+            return Math.Max(0, selectionStart);
+        }
+
+        string text = block.RawMarkupText ?? string.Empty;
+        int start = Math.Clamp(Math.Min(selectionStart, selectionEnd), 0, text.Length);
+        int end = Math.Clamp(Math.Max(selectionStart, selectionEnd), 0, text.Length);
+
+        string updated = string.Concat(text.AsSpan(0, start), "\n", text.AsSpan(end));
+        block.SetRawTextWithoutShortcut(updated);
+        SetActiveBlock(block);
+        RaiseModified();
+        return start + 1;
     }
 
     public void HandleBackspaceAtStart(NoteBlockViewModel block)
@@ -778,6 +797,7 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
             DeleteBlockCommand);
         vm.ContentChanged += OnBlockContentChanged;
         vm.DividerShortcutTriggered += OnDividerShortcutTriggered;
+        vm.ShortcutApplied += OnBlockShortcutApplied;
         return vm;
     }
 
@@ -793,7 +813,17 @@ public sealed partial class NoteEditorViewModel : ViewModelBase
     {
         block.ContentChanged -= OnBlockContentChanged;
         block.DividerShortcutTriggered -= OnDividerShortcutTriggered;
+        block.ShortcutApplied -= OnBlockShortcutApplied;
         block.Dispose();
+    }
+
+    private void OnBlockShortcutApplied(NoteBlockViewModel block)
+    {
+        RecomputeListIndices();
+        if (!block.IsDivider)
+        {
+            ShortcutAppliedRequested?.Invoke(block);
+        }
     }
 
     private void OnBlockContentChanged() => RaiseModified();

@@ -27,6 +27,10 @@ public partial class NoteEditorControl : UserControl
             OnBlocksAreaPointerPressed,
             RoutingStrategies.Bubble,
             handledEventsToo: true);
+        BlocksItemsControl.AddHandler(
+            InputElement.KeyDownEvent,
+            OnBlocksAreaKeyDownTunnel,
+            RoutingStrategies.Tunnel);
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
@@ -34,6 +38,7 @@ public partial class NoteEditorControl : UserControl
         if (_attachedViewModel is not null)
         {
             _attachedViewModel.FocusBlockRequested -= OnFocusBlockRequested;
+            _attachedViewModel.ShortcutAppliedRequested -= OnShortcutAppliedRequested;
             _attachedViewModel.InlineFormatRequested -= OnInlineFormatRequested;
             _attachedViewModel.TextInsertRequested -= OnTextInsertRequested;
             _attachedViewModel.GetSelectedTextSnapshot = null;
@@ -43,6 +48,7 @@ public partial class NoteEditorControl : UserControl
         if (_attachedViewModel is not null)
         {
             _attachedViewModel.FocusBlockRequested += OnFocusBlockRequested;
+            _attachedViewModel.ShortcutAppliedRequested += OnShortcutAppliedRequested;
             _attachedViewModel.InlineFormatRequested += OnInlineFormatRequested;
             _attachedViewModel.TextInsertRequested += OnTextInsertRequested;
             _attachedViewModel.GetSelectedTextSnapshot = GetActiveTextBoxSelectedText;
@@ -155,9 +161,15 @@ public partial class NoteEditorControl : UserControl
         }
     }
 
-    private void OnBlockTextBoxKeyDown(object? sender, KeyEventArgs e)
+    private void OnBlocksAreaKeyDownTunnel(object? sender, KeyEventArgs e)
     {
-        if (_attachedViewModel is null || sender is not TextBox tb || tb.DataContext is not NoteBlockViewModel blockVm)
+        if (_attachedViewModel is null || e.Source is not Visual sourceVisual)
+        {
+            return;
+        }
+
+        TextBox? tb = sourceVisual as TextBox ?? sourceVisual.FindAncestorOfType<TextBox>(true);
+        if (tb is null || !tb.Classes.Contains("block-input") || tb.DataContext is not NoteBlockViewModel blockVm)
         {
             return;
         }
@@ -167,10 +179,25 @@ public partial class NoteEditorControl : UserControl
             return;
         }
 
-        if (e.Key == Key.Enter && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        if (e.Key == Key.Enter)
         {
             e.Handled = true;
-            _attachedViewModel.SplitBlock(blockVm, tb.CaretIndex);
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+            {
+                int newCaret = _attachedViewModel.ApplySoftLineBreak(blockVm, tb.SelectionStart, tb.SelectionEnd);
+                string updated = blockVm.RawMarkupText ?? string.Empty;
+                if (!string.Equals(tb.Text, updated, StringComparison.Ordinal))
+                {
+                    tb.SetCurrentValue(TextBox.TextProperty, updated);
+                }
+
+                tb.CaretIndex = Math.Clamp(newCaret, 0, updated.Length);
+            }
+            else
+            {
+                _attachedViewModel.SplitBlock(blockVm, tb.CaretIndex);
+            }
+
             return;
         }
 
@@ -193,6 +220,37 @@ public partial class NoteEditorControl : UserControl
             e.Handled = true;
             _attachedViewModel.MoveFocusRelative(blockVm, 1);
         }
+    }
+
+    private void OnShortcutAppliedRequested(NoteBlockViewModel block)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (block.IsDivider)
+            {
+                return;
+            }
+
+            TextBox? targetBox = FindTextBoxForBlock(block);
+            if (targetBox is null || !targetBox.IsVisible)
+            {
+                return;
+            }
+
+            string expected = block.RawMarkupText ?? string.Empty;
+            if (!string.Equals(targetBox.Text, expected, StringComparison.Ordinal))
+            {
+                targetBox.SetCurrentValue(TextBox.TextProperty, expected);
+            }
+
+            _lastFocusedBlockTextBox = targetBox;
+            if (!targetBox.IsFocused)
+            {
+                targetBox.Focus();
+            }
+
+            targetBox.CaretIndex = expected.Length;
+        }, DispatcherPriority.Loaded);
     }
 
     private void OnFocusBlockRequested(NoteBlockViewModel targetBlock, int caretIndex) =>
@@ -311,15 +369,21 @@ public partial class NoteEditorControl : UserControl
 
     private TextBox? FindTextBoxForBlock(NoteBlockViewModel block)
     {
+        TextBox? fallback = null;
         foreach (Visual visual in BlocksItemsControl.GetVisualDescendants())
         {
             if (visual is TextBox tb && tb.DataContext == block && tb.Classes.Contains("block-input"))
             {
-                return tb;
+                if (tb.IsVisible && tb.IsEffectivelyVisible)
+                {
+                    return tb;
+                }
+
+                fallback ??= tb;
             }
         }
 
-        return null;
+        return fallback;
     }
 
     private static void OnDragOver(object? sender, DragEventArgs e)

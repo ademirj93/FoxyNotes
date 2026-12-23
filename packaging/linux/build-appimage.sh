@@ -2,7 +2,7 @@
 set -euo pipefail
 
 RID="${1:-linux-x64}"
-VERSION="${2:-1.0.0}"
+VERSION="${2:-1.0.1}"
 BASE_UPDATE_URL="${3:-https://github.com/ademirj93/FoxyNotes/releases/latest/download}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

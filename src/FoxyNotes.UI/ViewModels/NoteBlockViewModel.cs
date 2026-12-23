@@ -125,6 +125,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
     public event Action? ContentChanged;
     public event Action<NoteBlockViewModel>? DividerShortcutTriggered;
+    public event Action<NoteBlockViewModel>? ShortcutApplied;
 
     public void AttachMetadata(AttachmentDto dto)
     {
@@ -217,7 +218,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
     partial void OnRawMarkupTextChanged(string value)
     {
-        if (!_suppressShortcuts && BlockType == NoteBlockType.Paragraph && TryApplyMarkdownPrefixShortcut(value))
+        if (!_suppressShortcuts && BlockType != NoteBlockType.Code && TryApplyMarkdownPrefixShortcut(value))
         {
             return;
         }
@@ -289,60 +290,144 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
     private bool TryApplyMarkdownPrefixShortcut(string value)
     {
-        (string prefix, NoteBlockType targetType, bool checkedState)? matched = value switch
+        if (!TryMatchBlockShortcut(
+                value,
+                allowUnescaped: BlockType == NoteBlockType.Paragraph,
+                out NoteBlockType targetType,
+                out bool checkedState,
+                out string remainingText))
         {
-            "# " => ("# ", NoteBlockType.Heading1, false),
-            "## " => ("## ", NoteBlockType.Heading2, false),
-            "### " => ("### ", NoteBlockType.Heading3, false),
-            "- " or "* " => (value, NoteBlockType.BulletedList, false),
-            "1. " => ("1. ", NoteBlockType.NumberedList, false),
-            "[] " or "[ ] " => (value, NoteBlockType.Checklist, false),
-            "[x] " or "[X] " => (value, NoteBlockType.Checklist, true),
-            "> " => ("> ", NoteBlockType.Quote, false),
-            "```" => ("```", NoteBlockType.Code, false),
-            _ => null
-        };
+            return false;
+        }
 
-        if (matched is not null)
+        _suppressShortcuts = true;
+        _suppressNotifications = true;
+        try
         {
-            _suppressShortcuts = true;
-            _suppressNotifications = true;
-            try
-            {
-                BlockType = matched.Value.targetType;
-                IsChecked = matched.Value.checkedState;
-                RawMarkupText = string.Empty;
-                Runs = [new TextRun(string.Empty)];
-            }
-            finally
-            {
-                _suppressShortcuts = false;
-                _suppressNotifications = false;
-            }
+            BlockType = targetType;
+            IsChecked = checkedState;
+            RawMarkupText = remainingText;
+            Runs = targetType == NoteBlockType.Divider
+                ? []
+                : InlineMarkupParser.Parse(remainingText);
+            _runsDirty = false;
+        }
+        finally
+        {
+            _suppressShortcuts = false;
+            _suppressNotifications = false;
+        }
 
-            ContentChanged?.Invoke();
+        if (targetType == NoteBlockType.Divider)
+        {
+            DividerShortcutTriggered?.Invoke(this);
+        }
+
+        ShortcutApplied?.Invoke(this);
+        ContentChanged?.Invoke();
+        return true;
+    }
+
+    private static bool TryMatchBlockShortcut(
+        string value,
+        bool allowUnescaped,
+        out NoteBlockType targetType,
+        out bool checkedState,
+        out string remainingText)
+    {
+        targetType = NoteBlockType.Paragraph;
+        checkedState = false;
+        remainingText = string.Empty;
+
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        bool hasBackslash = value[0] == '\\';
+        if (!hasBackslash && !allowUnescaped)
+        {
+            return false;
+        }
+
+        string candidate = hasBackslash ? value[1..] : value;
+        if (string.IsNullOrEmpty(candidate))
+        {
+            return false;
+        }
+
+        if (candidate.Equals("```", StringComparison.Ordinal) ||
+            candidate.StartsWith("``` ", StringComparison.Ordinal))
+        {
+            targetType = NoteBlockType.Code;
+            remainingText = candidate.Length > 3 ? candidate[4..] : string.Empty;
             return true;
         }
 
-        if (value == "---")
+        if (candidate.Equals("---", StringComparison.Ordinal) ||
+            candidate.StartsWith("--- ", StringComparison.Ordinal))
         {
-            _suppressShortcuts = true;
-            _suppressNotifications = true;
-            try
-            {
-                BlockType = NoteBlockType.Divider;
-                RawMarkupText = string.Empty;
-                Runs = [];
-            }
-            finally
-            {
-                _suppressShortcuts = false;
-                _suppressNotifications = false;
-            }
-
-            DividerShortcutTriggered?.Invoke(this);
-            ContentChanged?.Invoke();
+            targetType = NoteBlockType.Divider;
+            remainingText = string.Empty;
             return true;
+        }
+
+        ReadOnlySpan<(string Prefix, NoteBlockType Type, bool Checked)> standardPrefixes =
+        [
+            ("### ", NoteBlockType.Heading3, false),
+            ("## ", NoteBlockType.Heading2, false),
+            ("# ", NoteBlockType.Heading1, false),
+            ("- ", NoteBlockType.BulletedList, false),
+            ("* ", NoteBlockType.BulletedList, false),
+            ("1. ", NoteBlockType.NumberedList, false),
+            ("[] ", NoteBlockType.Checklist, false),
+            ("[ ] ", NoteBlockType.Checklist, false),
+            ("[x] ", NoteBlockType.Checklist, true),
+            ("[X] ", NoteBlockType.Checklist, true),
+            ("> ", NoteBlockType.Quote, false)
+        ];
+
+        foreach ((string prefix, NoteBlockType type, bool isChecked) in standardPrefixes)
+        {
+            if (candidate.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                targetType = type;
+                checkedState = isChecked;
+                remainingText = candidate[prefix.Length..];
+                return true;
+            }
+        }
+
+        if (hasBackslash)
+        {
+            ReadOnlySpan<(string Prefix, NoteBlockType Type, bool Checked)> backslashAliases =
+            [
+                ("h1 ", NoteBlockType.Heading1, false),
+                ("h2 ", NoteBlockType.Heading2, false),
+                ("h3 ", NoteBlockType.Heading3, false),
+                ("check ", NoteBlockType.Checklist, false),
+                ("todo ", NoteBlockType.Checklist, false),
+                ("lista ", NoteBlockType.BulletedList, false),
+                ("list ", NoteBlockType.BulletedList, false),
+                ("num ", NoteBlockType.NumberedList, false),
+                ("quote ", NoteBlockType.Quote, false),
+                ("citacao ", NoteBlockType.Quote, false),
+                ("code ", NoteBlockType.Code, false),
+                ("codigo ", NoteBlockType.Code, false),
+                ("hr ", NoteBlockType.Divider, false),
+                ("div ", NoteBlockType.Divider, false)
+            ];
+
+            foreach ((string prefix, NoteBlockType type, bool isChecked) in backslashAliases)
+            {
+                if (candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetType = type;
+                    checkedState = isChecked;
+                    remainingText = type == NoteBlockType.Divider ? string.Empty : candidate[prefix.Length..];
+                    return true;
+                }
+            }
         }
 
         return false;

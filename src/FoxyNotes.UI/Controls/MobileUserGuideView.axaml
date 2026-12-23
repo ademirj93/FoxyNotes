@@ -1,0 +1,358 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:FoxyNotes.UI.Controls"
+             xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
+             x:Class="FoxyNotes.UI.Controls.MobileUserGuideView"
+             Background="{DynamicResource AppBackgroundBrush}">
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="14,12,14,32" Spacing="14">
+
+      <!-- Banner Inicial -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="14"
+              Padding="16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <svg:Svg Grid.Column="0"
+                   Path="avares://FoxyNotes.UI/Assets/foxynotes-logo.svg"
+                   Width="48"
+                   Height="48"
+                   Stretch="Uniform"
+                   VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+            <TextBlock Text="Guia Visual do FoxyNotes"
+                       FontSize="17"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="Versão 1.0.1 • Gestos táteis, menus independentes, aliases e formatação rápida."
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- SEÇÃO 1: GESTOS NOS CARTÕES -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="14"
+              Padding="16">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <controls:IconGlyphControl IconKey="collection" IconType="BootstrapIcon" GlyphSize="17" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="1. Gestos em Notas e Cadernos"
+                       FontSize="15"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+
+          <!-- Ilustração 1A: Arrastar para esquerda -->
+          <StackPanel Spacing="6">
+            <TextBlock Text="Arrastar para a esquerda (excluir sem abrir a nota)"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="12" Padding="10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Border Grid.Column="0"
+                        Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="12,10"
+                        Margin="0,0,6,0">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Text="📝" FontSize="15" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Text="Lista de compras" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                      <TextBlock Text="← Deslize para a esquerda" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                    </StackPanel>
+                    <Border Grid.Column="2" Background="{DynamicResource AccentSoftBrush}" CornerRadius="6" Padding="6,2" VerticalAlignment="Center">
+                      <TextBlock Text="←" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                    </Border>
+                  </Grid>
+                </Border>
+                <Border Grid.Column="1"
+                        Width="58"
+                        Background="{DynamicResource DangerSoftBrush}"
+                        BorderBrush="{DynamicResource DangerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10">
+                  <controls:IconGlyphControl IconKey="trash" IconType="BootstrapIcon" GlyphSize="18" Foreground="{DynamicResource DangerBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </Grid>
+            </Border>
+            <TextBlock Text="Deslize o cartão para a esquerda para revelar o botão da lixeira. O arraste bloqueia a abertura automática da nota."
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextSecondaryBrush}" />
+          </StackPanel>
+
+          <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" />
+
+          <!-- Ilustração 1B: Menu ⋯ e segurar -->
+          <StackPanel Spacing="6">
+            <TextBlock Text="Botão ⋯ ou pressionar e segurar"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="12" Padding="10">
+              <StackPanel Spacing="8">
+                <Border Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="12,8">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                      <TextBlock Text="📓 Caderno de Projetos" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                      <TextBlock Text="Toque simples abre • Segure para opções" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                    </StackPanel>
+                    <Border Grid.Column="1"
+                            Width="32"
+                            Height="32"
+                            CornerRadius="8"
+                            Background="{DynamicResource AccentSoftBrush}"
+                            BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                            BorderThickness="1.5">
+                      <TextBlock Text="⋯" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                  </Grid>
+                </Border>
+                <Border Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="10,8">
+                  <WrapPanel Orientation="Horizontal">
+                    <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="6" Padding="8,4" Margin="0,0,6,4">
+                      <TextBlock Text="Criar uma cópia" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+                    <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="6" Padding="8,4" Margin="0,0,6,4">
+                      <TextBlock Text="Mover para..." FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Border>
+                    <Border Background="{DynamicResource DangerSoftBrush}" CornerRadius="6" Padding="8,4" Margin="0,0,0,4">
+                      <TextBlock Text="Excluir" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" />
+                    </Border>
+                  </WrapPanel>
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- SEÇÃO 2: MENU INDEPENDENTE POR LINHA -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="14"
+              Padding="16">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <controls:IconGlyphControl IconKey="view-list" IconType="BootstrapIcon" GlyphSize="17" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="2. Menu Independente por Parágrafo"
+                       FontSize="15"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+
+          <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="12" Padding="10">
+            <StackPanel Spacing="6">
+              <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <controls:IconGlyphControl Grid.Column="0" IconKey="check2-square" IconType="BootstrapIcon" GlyphSize="14" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="Revisar pauta da reunião" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <Border Grid.Column="2" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1" CornerRadius="6" Padding="7,2">
+                    <TextBlock Text="⋯" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                  </Border>
+                </Grid>
+              </Border>
+              <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1" CornerRadius="8" Padding="10,6" HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Duplicar linha" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="|" FontSize="11" Foreground="{DynamicResource BorderSubtleBrush}" />
+                  <TextBlock Text="Excluir linha" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <TextBlock Text="Cada linha da nota possui seu próprio botão ⋯ à direita para duplicar ou excluir o bloco sem afetar os outros parágrafos."
+                     FontSize="12"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+        </StackPanel>
+      </Border>
+
+      <!-- SEÇÃO 3: ATALHOS (ALIASES E PREFIXO \) -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="14"
+              Padding="16">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <controls:IconGlyphControl IconKey="lightning-charge" IconType="BootstrapIcon" GlyphSize="17" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="3. Atalhos de Blocos e Prefixo \"
+                       FontSize="15"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+
+          <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="10">
+            <TextBlock Text="Digite o atalho no início da linha seguido de espaço. O atalho é apagado automaticamente após ativar a função. Todos os marcadores também funcionam precedidos por \ (ex.: \# , \[] , \---)."
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource AccentPrimaryBrush}"
+                       FontWeight="SemiBold" />
+          </Border>
+
+          <!-- H1 / H2 / H3 -->
+          <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="10,8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center" MinWidth="126">
+                <TextBlock Text="#  ou  \#  ou  \h1" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                <TextBlock Text="##  ou  \##  ou  \h2" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="###  ou  \###  ou  \h3" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="Título 1" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="Título 2" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="Título 3" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Checklist -->
+          <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="10,8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center" MinWidth="126">
+                <TextBlock Text="[]  ou  \[]  ou  \todo" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                <TextBlock Text="[x]  ou  \[x]" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border Width="14" Height="14" CornerRadius="3" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1.5" VerticalAlignment="Center" />
+                  <TextBlock Text="Checklist livre" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border Width="14" Height="14" CornerRadius="3" Background="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center">
+                    <TextBlock Text="✓" FontSize="10" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <TextBlock Text="Tarefa marcada" FontSize="12" TextDecorations="Strikethrough" Foreground="{DynamicResource TextMutedBrush}" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Listas -->
+          <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="10,8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center" MinWidth="126">
+                <TextBlock Text="-  ou  \-  ou  \lista" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                <TextBlock Text="1.  ou  \1.  ou  \num" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="• Lista com marcador" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="1. Lista numerada" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Citação / Código / Divisor -->
+          <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="10,8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Spacing="5" VerticalAlignment="Center" MinWidth="126">
+                <TextBlock Text="&gt;  ou  \&gt;  ou  \quote" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                <TextBlock Text="```  ou  \```  ou  \code" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="---  ou  \---  ou  \hr" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border Width="4" Height="16" CornerRadius="2" Background="{DynamicResource AccentPrimaryBrush}" />
+                  <TextBlock Text="Citação destacada" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+                <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="6,2">
+                  <TextBlock Text="var bloco = &quot;código&quot;;" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </Border>
+                <Border Height="2" Background="{DynamicResource BorderSubtleBrush}" Margin="0,2" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- SEÇÃO 4: SHIFT + ENTER E FORMATAÇÃO INLINE -->
+      <Border Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="1"
+              CornerRadius="14"
+              Padding="16">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <controls:IconGlyphControl IconKey="pencil-square" IconType="BootstrapIcon" GlyphSize="17" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="4. Shift + Enter e Formatação no Texto"
+                       FontSize="15"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+
+          <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="10" Padding="10">
+            <StackPanel Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="6" Padding="7,2">
+                  <TextBlock Text="Shift + Enter" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                </Border>
+                <TextBlock Text="Quebra de linha no mesmo bloco" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+
+              <Border Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                  <Border Grid.Column="0" Width="15" Height="15" CornerRadius="3" BorderBrush="{DynamicResource AccentPrimaryBrush}" BorderThickness="1.5" VerticalAlignment="Top" Margin="0,2,0,0" />
+                  <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="Linha 1: Comprar café" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Linha 2: e filtro nº 103 (mesma caixinha!)" FontSize="12" Foreground="{DynamicResource AccentPrimaryBrush}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <TextBlock Text="Use Shift + Enter para continuar escrevendo dentro do mesmo container (checklist, citação ou parágrafo). O Enter normal cria uma nova linha separada abaixo."
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+          </Border>
+
+          <WrapPanel Orientation="Horizontal">
+            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8" Padding="8,5" Margin="0,0,6,6">
+              <TextBlock Text="**negrito**" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Border>
+            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8" Padding="8,5" Margin="0,0,6,6">
+              <TextBlock Text="*itálico*" FontSize="11" FontStyle="Italic" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Border>
+            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8" Padding="8,5" Margin="0,0,6,6">
+              <TextBlock Text="&lt;u&gt;sublinhado&lt;/u&gt;" FontSize="11" TextDecorations="Underline" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Border>
+            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8" Padding="8,5" Margin="0,0,6,6">
+              <TextBlock Text="~~tachado~~" FontSize="11" TextDecorations="Strikethrough" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </Border>
+            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8" Padding="8,5" Margin="0,0,6,6">
+              <TextBlock Text="`código`" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource AccentPrimaryBrush}" />
+            </Border>
+            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="8" Padding="8,5" Margin="0,0,6,6">
+              <TextBlock Text="[link](https://...)" FontSize="11" Foreground="{DynamicResource AccentPrimaryBrush}" />
+            </Border>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

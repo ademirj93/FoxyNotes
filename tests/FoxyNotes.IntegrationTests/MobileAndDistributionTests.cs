@@ -101,12 +101,38 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
         Assert.True(mobileVm.IsNotebooksTab);
         Assert.NotEmpty(mobileVm.Shell.Notebooks);
 
+        // 4b. Open User Guide tab and verify FAB is hidden and system Back returns to Notes
+        await mobileVm.OpenGuideCommand.ExecuteAsync(null);
+        Assert.True(mobileVm.IsGuideTab);
+        Assert.True(mobileVm.ShowGuideStage);
+        Assert.False(mobileVm.ShowFloatingActionButton);
+
+        bool backFromGuide = await mobileVm.TryHandleSystemBackAsync();
+        Assert.True(backFromGuide);
+        Assert.True(mobileVm.IsNotesTab);
+
+        await mobileVm.SelectTabCommand.ExecuteAsync(MobileNavigationTab.Notebooks);
         await mobileVm.OpenNotebookFilterCommand.ExecuteAsync(mobileVm.Shell.Notebooks[0]);
         Assert.True(mobileVm.IsNotesTab);
         Assert.False(mobileVm.IsEditorScreenOpen);
 
         // 5. Back on root Notes tab returns false (allows OS close)
         Assert.False(await mobileVm.TryHandleSystemBackAsync());
+    }
+
+    [Fact]
+    public void InstalledAppVersion_Should_Be_1_0_1()
+    {
+        string? uiInfoVer = typeof(MobileShellViewModel).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>()
+            .FirstOrDefault()
+            ?.InformationalVersion;
+
+        Assert.Equal("1.0.1", uiInfoVer?.Split('+')[0]);
+
+        IUpdateService updateService = _serviceProvider.GetRequiredService<IUpdateService>();
+        Assert.NotNull(updateService);
     }
 
     [Fact]

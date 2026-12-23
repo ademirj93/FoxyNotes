@@ -168,7 +168,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private bool _isSyncOperationError;
 
     [ObservableProperty]
-    private string _appVersion = "1.0.0";
+    private string _appVersion = "1.0.1";
 
     [ObservableProperty]
     private bool _isAutoCheckUpdatesEnabled = true;

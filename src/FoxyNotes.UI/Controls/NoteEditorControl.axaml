@@ -356,7 +356,7 @@
                                FontFamily="{Binding BlockFontFamily}"
                                AcceptsReturn="True"
                                GotFocus="OnBlockTextBoxGotFocus"
-                               KeyDown="OnBlockTextBoxKeyDown" />
+                               LostFocus="OnBlockTextBoxLostFocus" />
                     </StackPanel>
                   </Border>
 
@@ -407,10 +407,9 @@
                                FontSize="{Binding BlockFontSize}"
                                FontWeight="{Binding BlockFontWeight}"
                                FontFamily="{Binding BlockFontFamily}"
-                               AcceptsReturn="False"
+                               AcceptsReturn="True"
                                GotFocus="OnBlockTextBoxGotFocus"
-                               LostFocus="OnBlockTextBoxLostFocus"
-                               KeyDown="OnBlockTextBoxKeyDown" />
+                               LostFocus="OnBlockTextBoxLostFocus" />
                     </Panel>
                   </Grid>
                   </Panel>

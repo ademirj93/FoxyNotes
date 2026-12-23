@@ -224,4 +224,142 @@ public sealed class BlockEditorAndIconCatalogTests
         await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<NoteBlockViewModel?>)duplicateRichLine.DeleteBlockCommand!).ExecuteAsync(duplicateRichLine);
         Assert.Equal(5, editor.Blocks.Count);
     }
+
+    [Theory]
+    [InlineData("\\# ", NoteBlockType.Heading1, false, "")]
+    [InlineData("\\## ", NoteBlockType.Heading2, false, "")]
+    [InlineData("\\### ", NoteBlockType.Heading3, false, "")]
+    [InlineData("\\- ", NoteBlockType.BulletedList, false, "")]
+    [InlineData("\\* ", NoteBlockType.BulletedList, false, "")]
+    [InlineData("\\1. ", NoteBlockType.NumberedList, false, "")]
+    [InlineData("\\[] ", NoteBlockType.Checklist, false, "")]
+    [InlineData("\\[ ] ", NoteBlockType.Checklist, false, "")]
+    [InlineData("\\[x] ", NoteBlockType.Checklist, true, "")]
+    [InlineData("\\> ", NoteBlockType.Quote, false, "")]
+    [InlineData("\\```", NoteBlockType.Code, false, "")]
+    [InlineData("\\h1 Meu Título", NoteBlockType.Heading1, false, "Meu Título")]
+    [InlineData("# Título direto", NoteBlockType.Heading1, false, "Título direto")]
+    [InlineData("\\todo Comprar café", NoteBlockType.Checklist, false, "Comprar café")]
+    public void Backslash_And_Prefixed_Aliases_Should_Activate_Block_And_Remove_Alias(
+        string input,
+        NoteBlockType expectedType,
+        bool expectedChecked,
+        string expectedRemainingText)
+    {
+        var editor = new NoteEditorViewModel();
+        editor.LoadNote(new FoxyNotes.Application.Models.NoteDetailDto(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Geral",
+            "#6366F1",
+            "Nota",
+            NoteDocument.Empty(),
+            "📝",
+            IconType.Emoji,
+            false,
+            false,
+            false,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            1,
+            SyncStatus.LocalOnly,
+            []));
+
+        NoteBlockViewModel? notifiedBlock = null;
+        editor.ShortcutAppliedRequested += b => notifiedBlock = b;
+
+        NoteBlockViewModel block = Assert.Single(editor.Blocks);
+        block.IsEditing = true;
+        block.RawMarkupText = input;
+
+        Assert.Equal(expectedType, block.BlockType);
+        Assert.Equal(expectedChecked, block.IsChecked);
+        Assert.Equal(expectedRemainingText, block.RawMarkupText);
+        Assert.Same(block, notifiedBlock);
+
+        if (expectedType == NoteBlockType.NumberedList)
+        {
+            Assert.Equal("1.", block.ListNumberLabel);
+        }
+    }
+
+    [Fact]
+    public void Backslash_Divider_And_Shortcut_From_Active_List_Should_Work_And_Erase_Alias()
+    {
+        var editor = new NoteEditorViewModel();
+        editor.LoadNote(new FoxyNotes.Application.Models.NoteDetailDto(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Geral",
+            "#6366F1",
+            "Nota",
+            new NoteDocument(NoteDocument.CurrentSchemaVersion, [NoteBlock.Checklist("")]),
+            "📝",
+            IconType.Emoji,
+            false,
+            false,
+            false,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            1,
+            SyncStatus.LocalOnly,
+            []));
+
+        NoteBlockViewModel first = editor.Blocks[0];
+        first.RawMarkupText = "\\h2 Convertido";
+        Assert.Equal(NoteBlockType.Heading2, first.BlockType);
+        Assert.Equal("Convertido", first.RawMarkupText);
+
+        var divBlock = new NoteBlockViewModel(NoteBlock.Paragraph());
+        int divTriggered = 0;
+        divBlock.DividerShortcutTriggered += _ => divTriggered++;
+        divBlock.RawMarkupText = "\\---";
+        Assert.Equal(NoteBlockType.Divider, divBlock.BlockType);
+        Assert.Equal(string.Empty, divBlock.RawMarkupText);
+        Assert.Equal(1, divTriggered);
+    }
+
+    [Fact]
+    public void ShiftEnter_ApplySoftLineBreak_Should_Keep_Same_Container_And_Checklist_State()
+    {
+        var editor = new NoteEditorViewModel();
+        editor.LoadNote(new FoxyNotes.Application.Models.NoteDetailDto(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Geral",
+            "#6366F1",
+            "Checklist Multilinha",
+            new NoteDocument(
+                NoteDocument.CurrentSchemaVersion,
+                [NoteBlock.Checklist("Comprar café", isChecked: true)]),
+            "📝",
+            IconType.Emoji,
+            false,
+            false,
+            false,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            1,
+            SyncStatus.LocalOnly,
+            []));
+
+        NoteBlockViewModel block = Assert.Single(editor.Blocks);
+        int caretAfter = editor.ApplySoftLineBreak(block, block.RawMarkupText.Length, block.RawMarkupText.Length);
+
+        // Keeps exact same block count, type (Checklist), and checked state while adding newline
+        Assert.Single(editor.Blocks);
+        Assert.Equal(NoteBlockType.Checklist, block.BlockType);
+        Assert.True(block.IsChecked);
+        Assert.Equal("Comprar café\n", block.RawMarkupText);
+        Assert.Equal("Comprar café\n".Length, caretAfter);
+
+        block.SetRawTextWithoutShortcut("Comprar café\ne filtro nº 103");
+        NoteDocument serialized = editor.BuildDocument();
+        NoteDocument restored = NoteDocument.FromJson(serialized.ToJson());
+        NoteBlock restoredBlock = Assert.Single(restored.Blocks);
+        Assert.Equal(NoteBlockType.Checklist, restoredBlock.Type);
+        Assert.True(restoredBlock.IsChecked);
+        Assert.Equal("Comprar café\ne filtro nº 103", restored.ToPlainText());
+        Assert.Equal("Comprar café\ne filtro nº 103", InlineMarkupParser.Serialize(restoredBlock.Runs));
+    }
 }

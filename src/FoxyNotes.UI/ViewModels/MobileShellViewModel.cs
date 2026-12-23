@@ -12,7 +12,8 @@ public enum MobileNavigationTab
     Notes = 0,
     Notebooks = 1,
     Tags = 2,
-    Settings = 3
+    Guide = 3,
+    Settings = 4
 }
 
 public enum MobileContextTargetKind
@@ -51,10 +52,12 @@ public sealed partial class MobileShellViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsNotesTab))]
     [NotifyPropertyChangedFor(nameof(IsNotebooksTab))]
     [NotifyPropertyChangedFor(nameof(IsTagsTab))]
+    [NotifyPropertyChangedFor(nameof(IsGuideTab))]
     [NotifyPropertyChangedFor(nameof(IsSettingsTab))]
     [NotifyPropertyChangedFor(nameof(ShowNotesListStage))]
     [NotifyPropertyChangedFor(nameof(ShowNotebooksStage))]
     [NotifyPropertyChangedFor(nameof(ShowTagsStage))]
+    [NotifyPropertyChangedFor(nameof(ShowGuideStage))]
     [NotifyPropertyChangedFor(nameof(ShowSettingsStage))]
     [NotifyPropertyChangedFor(nameof(ShowFloatingActionButton))]
     private MobileNavigationTab _activeTab = MobileNavigationTab.Notes;
@@ -63,6 +66,7 @@ public sealed partial class MobileShellViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ShowNotesListStage))]
     [NotifyPropertyChangedFor(nameof(ShowNotebooksStage))]
     [NotifyPropertyChangedFor(nameof(ShowTagsStage))]
+    [NotifyPropertyChangedFor(nameof(ShowGuideStage))]
     [NotifyPropertyChangedFor(nameof(ShowSettingsStage))]
     [NotifyPropertyChangedFor(nameof(ShowFloatingActionButton))]
     private bool _isEditorScreenOpen;
@@ -110,17 +114,24 @@ public sealed partial class MobileShellViewModel : ViewModelBase
     public bool IsNotesTab => ActiveTab == MobileNavigationTab.Notes;
     public bool IsNotebooksTab => ActiveTab == MobileNavigationTab.Notebooks;
     public bool IsTagsTab => ActiveTab == MobileNavigationTab.Tags;
+    public bool IsGuideTab => ActiveTab == MobileNavigationTab.Guide;
     public bool IsSettingsTab => ActiveTab == MobileNavigationTab.Settings;
 
     public bool ShowNotesListStage => !IsEditorScreenOpen && ActiveTab == MobileNavigationTab.Notes;
     public bool ShowNotebooksStage => !IsEditorScreenOpen && ActiveTab == MobileNavigationTab.Notebooks;
     public bool ShowTagsStage => !IsEditorScreenOpen && ActiveTab == MobileNavigationTab.Tags;
+    public bool ShowGuideStage => !IsEditorScreenOpen && ActiveTab == MobileNavigationTab.Guide;
     public bool ShowSettingsStage => !IsEditorScreenOpen && ActiveTab == MobileNavigationTab.Settings;
-    public bool ShowFloatingActionButton => !IsEditorScreenOpen && ActiveTab != MobileNavigationTab.Settings;
+    public bool ShowFloatingActionButton =>
+        !IsEditorScreenOpen &&
+        ActiveTab is not MobileNavigationTab.Settings and not MobileNavigationTab.Guide;
     public bool HasMobileToast => !string.IsNullOrWhiteSpace(MobileToastMessage);
 
     public async Task InitializeAsync(CancellationToken ct = default) =>
         await Shell.InitializeAsync(ct);
+
+    [RelayCommand]
+    private Task OpenGuideAsync() => SelectTabAsync(MobileNavigationTab.Guide);
 
     [RelayCommand]
     private async Task SelectTabAsync(MobileNavigationTab tab)

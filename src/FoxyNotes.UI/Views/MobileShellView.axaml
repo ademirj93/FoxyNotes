@@ -69,6 +69,13 @@
                     Padding="8,5">
               <TextBlock Text="Atualizar" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimaryBrush}" />
             </Button>
+            <Button Command="{Binding OpenGuideCommand}"
+                    ToolTip.Tip="Guia de uso"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Padding="8">
+              <controls:IconGlyphControl IconKey="book" IconType="BootstrapIcon" GlyphSize="16" />
+            </Button>
             <Button IsVisible="{Binding Shell.IsCloudSyncEnabled}"
                     Command="{Binding Shell.TriggerManualSyncFromSidebarCommand}"
                     Background="Transparent"
@@ -267,7 +274,12 @@
           </StackPanel>
         </ScrollViewer>
 
-        <!-- Aba 4: Configurações -->
+        <!-- Aba 4: Guia do Usuário -->
+        <Panel IsVisible="{Binding ShowGuideStage}">
+          <controls:MobileUserGuideView />
+        </Panel>
+
+        <!-- Aba 5: Configurações -->
         <Panel IsVisible="{Binding ShowSettingsStage}">
           <views:SettingsView DataContext="{Binding Shell.Settings}" />
         </Panel>
@@ -278,16 +290,16 @@
               Background="{DynamicResource SidebarBackgroundBrush}"
               BorderBrush="{DynamicResource BorderSubtleBrush}"
               BorderThickness="0,1,0,0"
-              Padding="6,4">
-        <Grid ColumnDefinitions="*,*,*,*">
+              Padding="4,4">
+        <Grid ColumnDefinitions="*,*,*,*,*">
           <Button Grid.Column="0"
                   Classes="mobile-tab"
                   Classes.active="{Binding IsNotesTab}"
                   Command="{Binding SelectTabCommand}"
                   CommandParameter="{x:Static vm:MobileNavigationTab.Notes}">
             <StackPanel Spacing="3" HorizontalAlignment="Center">
-              <controls:IconGlyphControl IconKey="journal-text" IconType="BootstrapIcon" GlyphSize="18" HorizontalAlignment="Center" />
-              <TextBlock Text="Notas" FontSize="11" HorizontalAlignment="Center" />
+              <controls:IconGlyphControl IconKey="journal-text" IconType="BootstrapIcon" GlyphSize="17" HorizontalAlignment="Center" />
+              <TextBlock Text="Notas" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Grid.Column="1"
@@ -296,8 +308,8 @@
                   Command="{Binding SelectTabCommand}"
                   CommandParameter="{x:Static vm:MobileNavigationTab.Notebooks}">
             <StackPanel Spacing="3" HorizontalAlignment="Center">
-              <controls:IconGlyphControl IconKey="folder2-open" IconType="BootstrapIcon" GlyphSize="18" HorizontalAlignment="Center" />
-              <TextBlock Text="Cadernos" FontSize="11" HorizontalAlignment="Center" />
+              <controls:IconGlyphControl IconKey="folder2-open" IconType="BootstrapIcon" GlyphSize="17" HorizontalAlignment="Center" />
+              <TextBlock Text="Cadernos" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Grid.Column="2"
@@ -306,18 +318,28 @@
                   Command="{Binding SelectTabCommand}"
                   CommandParameter="{x:Static vm:MobileNavigationTab.Tags}">
             <StackPanel Spacing="3" HorizontalAlignment="Center">
-              <controls:IconGlyphControl IconKey="tags" IconType="BootstrapIcon" GlyphSize="18" HorizontalAlignment="Center" />
-              <TextBlock Text="Tags" FontSize="11" HorizontalAlignment="Center" />
+              <controls:IconGlyphControl IconKey="tags" IconType="BootstrapIcon" GlyphSize="17" HorizontalAlignment="Center" />
+              <TextBlock Text="Tags" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
           <Button Grid.Column="3"
+                  Classes="mobile-tab"
+                  Classes.active="{Binding IsGuideTab}"
+                  Command="{Binding SelectTabCommand}"
+                  CommandParameter="{x:Static vm:MobileNavigationTab.Guide}">
+            <StackPanel Spacing="3" HorizontalAlignment="Center">
+              <controls:IconGlyphControl IconKey="book" IconType="BootstrapIcon" GlyphSize="17" HorizontalAlignment="Center" />
+              <TextBlock Text="Guia" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="4"
                   Classes="mobile-tab"
                   Classes.active="{Binding IsSettingsTab}"
                   Command="{Binding SelectTabCommand}"
                   CommandParameter="{x:Static vm:MobileNavigationTab.Settings}">
             <StackPanel Spacing="3" HorizontalAlignment="Center">
-              <controls:IconGlyphControl IconKey="gear" IconType="BootstrapIcon" GlyphSize="18" HorizontalAlignment="Center" />
-              <TextBlock Text="Ajustes" FontSize="11" HorizontalAlignment="Center" />
+              <controls:IconGlyphControl IconKey="gear" IconType="BootstrapIcon" GlyphSize="17" HorizontalAlignment="Center" />
+              <TextBlock Text="Ajustes" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
         </Grid>
