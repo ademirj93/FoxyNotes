@@ -88,7 +88,7 @@ public static class UpdateManifestBuilder
     public static string SerializeManifest(UpdateManifestDocument document) =>
         JsonSerializer.Serialize(document, JsonOptions);
 
-    private static (UpdatePlatformKind Platform, UpdatePackageFormat Format, string Arch)? InferAssetDescriptor(string fileName)
+    internal static (UpdatePlatformKind Platform, UpdatePackageFormat Format, string Arch)? InferAssetDescriptor(string fileName)
     {
         string lower = fileName.ToLowerInvariant();
         string arch = lower.Contains("arm64", StringComparison.Ordinal) || lower.Contains("aarch64", StringComparison.Ordinal)

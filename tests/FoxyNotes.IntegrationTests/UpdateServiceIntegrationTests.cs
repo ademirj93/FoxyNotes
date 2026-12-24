@@ -71,7 +71,9 @@ public sealed class UpdateServiceIntegrationTests : IAsyncLifetime
         Assert.Equal(3, manifest.Packages.Count);
         string manifestJson = UpdateManifestBuilder.SerializeManifest(manifest);
 
-        _httpHandler.RegisterBytes("https://updates.foxynotes.example/manifest.json", Encoding.UTF8.GetBytes(manifestJson), "application/json");
+        // Include UTF-8 BOM (0xEF 0xBB 0xBF) to ensure client tolerates BOM-prefixed manifests
+        byte[] manifestWithBom = [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(manifestJson)];
+        _httpHandler.RegisterBytes("https://updates.foxynotes.example/manifest.json", manifestWithBom, "application/json");
         _httpHandler.RegisterBytes("https://updates.foxynotes.example/packages/FoxyNotes-Setup-0.8.0-x64.exe", fakeExeBytes);
         _httpHandler.RegisterBytes("https://updates.foxynotes.example/packages/FoxyNotes-0.8.0-x64.AppImage", fakeAppImageBytes);
         _httpHandler.RegisterBytes("https://updates.foxynotes.example/packages/FoxyNotes-0.8.0.apk", fakeApkBytes);
@@ -283,6 +285,127 @@ public sealed class UpdateServiceIntegrationTests : IAsyncLifetime
         UpdateCheckResultDto check = await updateService.CheckForUpdatesAsync();
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             updateService.DownloadAndVerifyPackageAsync(check.AvailableUpdate!));
+    }
+
+    [Fact]
+    public async Task GitHubSingleReleaseMultiDevice_Should_FallbackOn404Manifest_And_ResolveByPlatformAndArch()
+    {
+        byte[] winX64Bytes = BuildMinimalValidPeBytes(4096);
+        byte[] winArm64Bytes = BuildMinimalValidPeBytes(4096);
+        byte[] apkBytes = BuildMinimalValidApkBytes();
+        string winX64Sha = Convert.ToHexStringLower(SHA256.HashData(winX64Bytes));
+        string winArm64Sha = Convert.ToHexStringLower(SHA256.HashData(winArm64Bytes));
+        string apkSha = Convert.ToHexStringLower(SHA256.HashData(apkBytes));
+
+        // Simulate a single GitHub Release ("V1.0.2") containing all device compilations WITHOUT manifest.json
+        string githubReleaseJson = $$"""
+        {
+          "tag_name": "V1.0.2",
+          "name": "V1.0.2",
+          "draft": false,
+          "prerelease": false,
+          "published_at": "2026-12-23T19:51:46Z",
+          "body": "Release multiplataforma 1.0.2",
+          "assets": [
+            {
+              "name": "FoxyNotes-Setup-1.0.2-win-x64.exe",
+              "size": {{winX64Bytes.Length}},
+              "browser_download_url": "https://github.com/ademirj93/FoxyNotes/releases/download/V1.0.2/FoxyNotes-Setup-1.0.2-win-x64.exe",
+              "digest": "sha256:{{winX64Sha}}"
+            },
+            {
+              "name": "FoxyNotes-Setup-1.0.2-win-arm64.exe",
+              "size": {{winArm64Bytes.Length}},
+              "browser_download_url": "https://github.com/ademirj93/FoxyNotes/releases/download/V1.0.2/FoxyNotes-Setup-1.0.2-win-arm64.exe",
+              "digest": null
+            },
+            {
+              "name": "FoxyNotes-Setup-1.0.2-win-arm64.exe.sha256",
+              "size": 101,
+              "browser_download_url": "https://github.com/ademirj93/FoxyNotes/releases/download/V1.0.2/FoxyNotes-Setup-1.0.2-win-arm64.exe.sha256"
+            },
+            {
+              "name": "FoxyNotes-1.0.2-android.apk",
+              "size": {{apkBytes.Length}},
+              "browser_download_url": "https://github.com/ademirj93/FoxyNotes/releases/download/V1.0.2/FoxyNotes-1.0.2-android.apk",
+              "digest": "sha256:{{apkSha}}"
+            }
+          ]
+        }
+        """;
+
+        // manifest.json intentionally NOT registered -> returns 404!
+        _httpHandler.RegisterBytes("https://api.github.com/repos/ademirj93/FoxyNotes/releases/latest", Encoding.UTF8.GetBytes(githubReleaseJson), "application/json");
+        _httpHandler.RegisterBytes("https://github.com/ademirj93/FoxyNotes/releases/download/V1.0.2/FoxyNotes-Setup-1.0.2-win-arm64.exe.sha256", Encoding.UTF8.GetBytes($"{winArm64Sha} *FoxyNotes-Setup-1.0.2-win-arm64.exe"));
+        _httpHandler.RegisterBytes("https://github.com/ademirj93/FoxyNotes/releases/download/V1.0.2/FoxyNotes-Setup-1.0.2-win-x64.exe", winX64Bytes);
+        _httpHandler.RegisterBytes("https://github.com/ademirj93/FoxyNotes/releases/download/V1.0.2/FoxyNotes-Setup-1.0.2-win-arm64.exe", winArm64Bytes);
+        _httpHandler.RegisterBytes("https://github.com/ademirj93/FoxyNotes/releases/download/V1.0.2/FoxyNotes-1.0.2-android.apk", apkBytes);
+
+        // 1. Windows x64 picks win-x64 .exe via GitHub digest
+        await using (ServiceProvider spX64 = await BuildHostAsync(new AppUpdateOptions
+        {
+            InstalledVersionOverride = "1.0.0",
+            DisableExternalProcessLaunchForTesting = true,
+            SimulatedPlatformOverride = UpdatePlatformKind.Windows,
+            SimulatedArchitectureOverride = "x64"
+        }))
+        {
+            await using AsyncServiceScope scope = spX64.CreateAsyncScope();
+            IUpdateService svc = scope.ServiceProvider.GetRequiredService<IUpdateService>();
+            await svc.SetManifestUrlAsync("https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json");
+
+            UpdateCheckResultDto check = await svc.CheckForUpdatesAsync();
+            Assert.True(check.IsUpdateAvailable);
+            Assert.Equal("1.0.2", check.AvailableUpdate!.LatestVersion);
+            Assert.Equal("FoxyNotes-Setup-1.0.2-win-x64.exe", check.AvailableUpdate.Asset.FileName);
+            Assert.Equal(winX64Sha, check.AvailableUpdate.Asset.Sha256);
+
+            DownloadedUpdatePackageDto dl = await svc.DownloadAndVerifyPackageAsync(check.AvailableUpdate);
+            Assert.True(File.Exists(dl.LocalFilePath));
+        }
+
+        // 2. Windows ARM64 picks win-arm64 .exe resolving SHA-256 from sidecar .sha256 file even if a partial x64-only manifest.json exists
+        var partialManifest = new UpdateManifestDocument(
+            1, "stable", "1.0.2", null, DateTimeOffset.UtcNow, "Partial",
+            [new UpdatePackageAsset(UpdatePlatformKind.Windows, "x64", UpdatePackageFormat.WindowsInstallerExe, "https://github.com/ademirj93/FoxyNotes/releases/download/V1.0.2/FoxyNotes-Setup-1.0.2-win-x64.exe", "FoxyNotes-Setup-1.0.2-win-x64.exe", winX64Bytes.Length, winX64Sha)]);
+        _httpHandler.RegisterBytes("https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json", Encoding.UTF8.GetBytes(UpdateManifestBuilder.SerializeManifest(partialManifest)), "application/json");
+
+        await using (ServiceProvider spArm64 = await BuildHostAsync(new AppUpdateOptions
+        {
+            InstalledVersionOverride = "1.0.0",
+            DisableExternalProcessLaunchForTesting = true,
+            SimulatedPlatformOverride = UpdatePlatformKind.Windows,
+            SimulatedArchitectureOverride = "arm64"
+        }))
+        {
+            await using AsyncServiceScope scope = spArm64.CreateAsyncScope();
+            IUpdateService svc = scope.ServiceProvider.GetRequiredService<IUpdateService>();
+            await svc.SetManifestUrlAsync("https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json");
+
+            UpdateCheckResultDto check = await svc.CheckForUpdatesAsync();
+            Assert.True(check.IsUpdateAvailable);
+            Assert.Equal("FoxyNotes-Setup-1.0.2-win-arm64.exe", check.AvailableUpdate!.Asset.FileName);
+            Assert.Equal(winArm64Sha, check.AvailableUpdate.Asset.Sha256);
+        }
+
+        // 3. Android picks .apk cleanly from same release
+        await using (ServiceProvider spAndroid = await BuildHostAsync(new AppUpdateOptions
+        {
+            InstalledVersionOverride = "1.0.0",
+            DisableExternalProcessLaunchForTesting = true,
+            SimulatedPlatformOverride = UpdatePlatformKind.Android,
+            SimulatedArchitectureOverride = "arm64"
+        }))
+        {
+            await using AsyncServiceScope scope = spAndroid.CreateAsyncScope();
+            IUpdateService svc = scope.ServiceProvider.GetRequiredService<IUpdateService>();
+            await svc.SetManifestUrlAsync("https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json");
+
+            UpdateCheckResultDto check = await svc.CheckForUpdatesAsync();
+            Assert.True(check.IsUpdateAvailable);
+            Assert.Equal("FoxyNotes-1.0.2-android.apk", check.AvailableUpdate!.Asset.FileName);
+            Assert.Equal(apkSha, check.AvailableUpdate.Asset.Sha256);
+        }
     }
 
     private async Task<ServiceProvider> BuildHostAsync(AppUpdateOptions updateOptions)

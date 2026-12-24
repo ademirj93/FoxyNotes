@@ -1,3 +1,4 @@
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -16,6 +17,7 @@ internal sealed class HttpUpdateService : IUpdateService
     private const string AutoCheckPreferenceKey = "updates.auto_check_enabled";
     private const string ManifestUrlEnvVar = "FOXYNOTES_UPDATE_URL";
     private const long MaxManifestBytes = 2 * 1024 * 1024; // 2 MB
+    private const long MaxShaSidecarBytes = 4096; // 4 KB
     private const long MaxPackageBytes = 512L * 1024 * 1024; // 512 MB
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -138,18 +140,9 @@ internal sealed class HttpUpdateService : IUpdateService
 
         _logger.LogInformation("Checking for FoxyNotes updates from {ManifestHost}", manifestUri.Host);
 
-        using HttpResponseMessage response = await SendGetWithValidatedRedirectsAsync(manifestUri, ct)
+        (UpdatePlatformKind platform, string arch) = DetectCurrentRuntimeTarget();
+        UpdateManifestDocument manifest = await ResolveManifestAsync(manifestUri, installed, platform, arch, ct)
             .ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-
-        if (response.Content.Headers.ContentLength is > MaxManifestBytes)
-        {
-            throw new DomainException("O manifesto de atualização excede o tamanho máximo permitido.");
-        }
-
-        byte[] jsonBytes = await ReadBoundedBytesAsync(response.Content, MaxManifestBytes, ct).ConfigureAwait(false);
-        UpdateManifestDocument manifest = JsonSerializer.Deserialize<UpdateManifestDocument>(jsonBytes, JsonOptions)
-            ?? throw new InvalidDataException("Manifesto de atualização vazio ou inválido.");
 
         if (!SemanticVersion.TryParse(manifest.LatestVersion, out SemanticVersion latest))
         {
@@ -166,7 +159,6 @@ internal sealed class HttpUpdateService : IUpdateService
                 StatusMessage: $"Você já está na versão mais recente ({installedText}).");
         }
 
-        (UpdatePlatformKind platform, string arch) = DetectCurrentRuntimeTarget();
         UpdatePackageAsset? matchingAsset = SelectPackageAsset(manifest.Packages, platform, arch);
         if (matchingAsset is null)
         {
@@ -347,15 +339,398 @@ internal sealed class HttpUpdateService : IUpdateService
         TryDeleteFileQuietly(downloadedPackage.LocalFilePath);
     }
 
-    private async Task<HttpResponseMessage> SendGetWithValidatedRedirectsAsync(Uri initialUri, CancellationToken ct)
+    private async Task<UpdateManifestDocument> ResolveManifestAsync(
+        Uri manifestUri,
+        SemanticVersion installed,
+        UpdatePlatformKind platform,
+        string arch,
+        CancellationToken ct)
+    {
+        bool isDirectGitHubApi = IsGitHubApiReleasesUri(manifestUri);
+        if (isDirectGitHubApi)
+        {
+            return await FetchGitHubReleaseManifestAsync(manifestUri, installed, ct).ConfigureAwait(false);
+        }
+
+        using HttpResponseMessage response = await SendGetWithValidatedRedirectsAsync(manifestUri, ct)
+            .ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.NotFound &&
+            TryBuildGitHubApiReleasesUri(manifestUri, out Uri? gitHubApiUri) &&
+            gitHubApiUri is not null)
+        {
+            _logger.LogInformation(
+                "Manifesto JSON não encontrado (404) em {ManifestHost}; consultando GitHub Releases API em {ApiUri}.",
+                manifestUri.Host,
+                gitHubApiUri);
+            return await FetchGitHubReleaseManifestAsync(gitHubApiUri, installed, ct).ConfigureAwait(false);
+        }
+
+        response.EnsureSuccessStatusCode();
+
+        if (response.Content.Headers.ContentLength is > MaxManifestBytes)
+        {
+            throw new DomainException("O manifesto de atualização excede o tamanho máximo permitido.");
+        }
+
+        byte[] jsonBytes = await ReadBoundedBytesAsync(response.Content, MaxManifestBytes, ct).ConfigureAwait(false);
+        UpdateManifestDocument manifest = JsonSerializer.Deserialize<UpdateManifestDocument>(StripUtf8Bom(jsonBytes), JsonOptions)
+            ?? throw new InvalidDataException("Manifesto de atualização vazio ou inválido.");
+
+        // If a partial single-platform manifest.json was uploaded to a multi-device GitHub release,
+        // inspect the GitHub release assets so all platforms in the same release still auto-update.
+        if (SemanticVersion.TryParse(manifest.LatestVersion, out SemanticVersion latest) &&
+            latest.CompareTo(installed) > 0 &&
+            SelectPackageAsset(manifest.Packages, platform, arch) is null &&
+            TryBuildGitHubApiReleasesUri(manifestUri, out Uri? multiDeviceFallbackUri) &&
+            multiDeviceFallbackUri is not null)
+        {
+            try
+            {
+                UpdateManifestDocument gitHubManifest = await FetchGitHubReleaseManifestAsync(multiDeviceFallbackUri, installed, ct)
+                    .ConfigureAwait(false);
+                if (SelectPackageAsset(gitHubManifest.Packages, platform, arch) is not null)
+                {
+                    return gitHubManifest;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Fallback via GitHub Releases API falhou para manifesto parcial.");
+            }
+        }
+
+        return manifest;
+    }
+
+    private async Task<UpdateManifestDocument> FetchGitHubReleaseManifestAsync(
+        Uri apiUri,
+        SemanticVersion installed,
+        CancellationToken ct)
+    {
+        using HttpResponseMessage response = await SendGetWithValidatedRedirectsAsync(apiUri, ct, isGitHubApi: true)
+            .ConfigureAwait(false);
+
+        HttpResponseMessage activeResponse = response;
+        HttpResponseMessage? listFallbackResponse = null;
+
+        try
+        {
+            if (activeResponse.StatusCode == HttpStatusCode.NotFound &&
+                apiUri.AbsolutePath.EndsWith("/releases/latest", StringComparison.OrdinalIgnoreCase))
+            {
+                Uri listUri = new(apiUri.ToString()[..^"/latest".Length] + "?per_page=10");
+                ValidateEndpointUri(listUri.ToString());
+                listFallbackResponse = await SendGetWithValidatedRedirectsAsync(listUri, ct, isGitHubApi: true)
+                    .ConfigureAwait(false);
+                activeResponse = listFallbackResponse;
+            }
+
+            activeResponse.EnsureSuccessStatusCode();
+
+            if (activeResponse.Content.Headers.ContentLength is > MaxManifestBytes)
+            {
+                throw new DomainException("A resposta de versão do GitHub excede o tamanho máximo permitido.");
+            }
+
+            byte[] jsonBytes = await ReadBoundedBytesAsync(activeResponse.Content, MaxManifestBytes, ct)
+                .ConfigureAwait(false);
+
+            using JsonDocument doc = JsonDocument.Parse(StripUtf8Bom(jsonBytes).ToArray());
+            JsonElement releaseElement = SelectReleaseJsonElement(doc.RootElement)
+                ?? throw new DomainException("Nenhuma release publicada encontrada no repositório GitHub.");
+
+            string? tagText = releaseElement.TryGetProperty("tag_name", out JsonElement tagEl) ? tagEl.GetString() : null;
+            string? nameText = releaseElement.TryGetProperty("name", out JsonElement nameEl) ? nameEl.GetString() : null;
+
+            string versionText = TryNormalizeVersion(tagText)
+                ?? TryNormalizeVersion(nameText)
+                ?? throw new InvalidDataException("A release do GitHub não possui número de versão válido (ex.: v1.0.2).");
+
+            SemanticVersion releaseVersion = SemanticVersion.Parse(versionText);
+            DateTimeOffset publishedAt = releaseElement.TryGetProperty("published_at", out JsonElement pubEl) &&
+                                         pubEl.ValueKind == JsonValueKind.String &&
+                                         DateTimeOffset.TryParse(pubEl.GetString(), out DateTimeOffset parsedPub)
+                ? parsedPub
+                : _clock.UtcNow;
+
+            string releaseNotes = releaseElement.TryGetProperty("body", out JsonElement bodyEl) &&
+                                  bodyEl.ValueKind == JsonValueKind.String &&
+                                  !string.IsNullOrWhiteSpace(bodyEl.GetString())
+                ? bodyEl.GetString()!
+                : $"Versão {releaseVersion} publicada no GitHub Releases.";
+
+            if (releaseVersion.CompareTo(installed) <= 0 ||
+                !releaseElement.TryGetProperty("assets", out JsonElement assetsEl) ||
+                assetsEl.ValueKind != JsonValueKind.Array)
+            {
+                return new UpdateManifestDocument(1, "stable", releaseVersion.ToString(), null, publishedAt, releaseNotes, []);
+            }
+
+            var rawAssets = new List<(string Name, long Size, string DownloadUrl, string? Digest)>();
+            var sidecarShaUrls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (JsonElement assetEl in assetsEl.EnumerateArray())
+            {
+                string? name = assetEl.TryGetProperty("name", out JsonElement nEl) ? nEl.GetString() : null;
+                string? url = assetEl.TryGetProperty("browser_download_url", out JsonElement uEl) ? uEl.GetString() : null;
+                long size = assetEl.TryGetProperty("size", out JsonElement sEl) && sEl.TryGetInt64(out long sVal) ? sVal : 0;
+                string? digest = assetEl.TryGetProperty("digest", out JsonElement dEl) ? dEl.GetString() : null;
+
+                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(url))
+                {
+                    continue;
+                }
+
+                if (name.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
+                {
+                    sidecarShaUrls[name] = url;
+                    continue;
+                }
+
+                rawAssets.Add((name, size, url, digest));
+            }
+
+            // Prefer official versioned/signed packages over generic legacy APK filenames
+            rawAssets.Sort((a, b) =>
+            {
+                int Score(string fileName) =>
+                    (fileName.StartsWith("FoxyNotes-", StringComparison.OrdinalIgnoreCase) ? 0 : 1) +
+                    (fileName.Contains("unsigned", StringComparison.OrdinalIgnoreCase) ? 2 : 0);
+                int cmp = Score(a.Name).CompareTo(Score(b.Name));
+                return cmp != 0 ? cmp : StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
+            });
+
+            var packages = new List<UpdatePackageAsset>();
+            foreach ((string name, long size, string url, string? digest) in rawAssets)
+            {
+                (UpdatePlatformKind assetPlatform, UpdatePackageFormat format, string assetArch)? descriptor =
+                    UpdateManifestBuilder.InferAssetDescriptor(name);
+                if (descriptor is null)
+                {
+                    continue;
+                }
+
+                string? sha256 = ExtractSha256Hex(digest);
+                if (sha256 is null && sidecarShaUrls.TryGetValue($"{name}.sha256", out string? shaUrl))
+                {
+                    sha256 = await FetchSha256SidecarAsync(shaUrl, ct).ConfigureAwait(false);
+                }
+
+                if (string.IsNullOrWhiteSpace(sha256))
+                {
+                    continue;
+                }
+
+                packages.Add(new UpdatePackageAsset(
+                    descriptor.Value.assetPlatform,
+                    descriptor.Value.assetArch,
+                    descriptor.Value.format,
+                    url,
+                    name,
+                    size,
+                    sha256));
+            }
+
+            return new UpdateManifestDocument(
+                SchemaVersion: 1,
+                Channel: "stable",
+                LatestVersion: releaseVersion.ToString(),
+                MinimumSupportedVersion: null,
+                PublishedAt: publishedAt,
+                ReleaseNotes: releaseNotes,
+                Packages: packages);
+        }
+        finally
+        {
+            listFallbackResponse?.Dispose();
+        }
+    }
+
+    private async Task<string?> FetchSha256SidecarAsync(string shaUrl, CancellationToken ct)
+    {
+        try
+        {
+            Uri uri = ValidateEndpointUri(shaUrl);
+            using HttpResponseMessage resp = await SendGetWithValidatedRedirectsAsync(uri, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            byte[] bytes = await ReadBoundedBytesAsync(resp.Content, MaxShaSidecarBytes, ct).ConfigureAwait(false);
+            return ExtractSha256Hex(System.Text.Encoding.UTF8.GetString(bytes));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static JsonElement? SelectReleaseJsonElement(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Object)
+        {
+            bool isDraft = root.TryGetProperty("draft", out JsonElement draftEl) && draftEl.ValueKind == JsonValueKind.True;
+            return isDraft ? null : root;
+        }
+
+        if (root.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        JsonElement? bestElement = null;
+        SemanticVersion bestVersion = default;
+
+        foreach (JsonElement item in root.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            bool isDraft = item.TryGetProperty("draft", out JsonElement dEl) && dEl.ValueKind == JsonValueKind.True;
+            if (isDraft)
+            {
+                continue;
+            }
+
+            string? tag = item.TryGetProperty("tag_name", out JsonElement tEl) ? tEl.GetString() : null;
+            string? name = item.TryGetProperty("name", out JsonElement nEl) ? nEl.GetString() : null;
+            string? normalized = TryNormalizeVersion(tag) ?? TryNormalizeVersion(name);
+            if (normalized is null || !SemanticVersion.TryParse(normalized, out SemanticVersion ver))
+            {
+                continue;
+            }
+
+            if (bestElement is null || ver.CompareTo(bestVersion) > 0)
+            {
+                bestElement = item;
+                bestVersion = ver;
+            }
+        }
+
+        return bestElement;
+    }
+
+    internal static bool IsGitHubApiReleasesUri(Uri uri) =>
+        string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase) &&
+        uri.AbsolutePath.Contains("/releases", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool TryBuildGitHubApiReleasesUri(Uri uri, out Uri? apiUri)
+    {
+        apiUri = null;
+        string[] segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+        if (string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            if (segments.Length >= 4 &&
+                string.Equals(segments[0], "repos", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(segments[3], "releases", StringComparison.OrdinalIgnoreCase))
+            {
+                apiUri = uri;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (!string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(uri.Host, "www.github.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // Patterns:
+        // /{owner}/{repo}/releases/latest/download/manifest.json
+        // /{owner}/{repo}/releases/download/{tag}/manifest.json
+        // /{owner}/{repo}/releases/tag/{tag}
+        // /{owner}/{repo}/releases/latest  or  /{owner}/{repo}/releases
+        if (segments.Length >= 3 &&
+            string.Equals(segments[2], "releases", StringComparison.OrdinalIgnoreCase))
+        {
+            string owner = segments[0];
+            string repo = segments[1];
+
+            if (segments.Length >= 5 &&
+                (string.Equals(segments[3], "download", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(segments[3], "tag", StringComparison.OrdinalIgnoreCase)))
+            {
+                string tag = Uri.EscapeDataString(segments[4]);
+                apiUri = new Uri($"https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}");
+                return true;
+            }
+
+            apiUri = new Uri($"https://api.github.com/repos/{owner}/{repo}/releases/latest");
+            return true;
+        }
+
+        return false;
+    }
+
+    private static ReadOnlySpan<byte> StripUtf8Bom(byte[] bytes) =>
+        bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
+            ? bytes.AsSpan(3)
+            : bytes.AsSpan();
+
+    private static string? TryNormalizeVersion(string? raw) =>
+        SemanticVersion.TryParse(raw, out SemanticVersion ver) ? ver.ToString() : null;
+
+    private static string? ExtractSha256Hex(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        string trimmed = raw.Trim();
+        if (trimmed.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+        {
+            trimmed = trimmed["sha256:".Length..].Trim();
+        }
+
+        int spaceIndex = trimmed.IndexOfAny([' ', '\t', '\r', '\n']);
+        string token = spaceIndex > 0 ? trimmed[..spaceIndex] : trimmed;
+        if (token.Length != 64)
+        {
+            return null;
+        }
+
+        foreach (char c in token)
+        {
+            if (!Uri.IsHexDigit(c))
+            {
+                return null;
+            }
+        }
+
+        return token.ToLowerInvariant();
+    }
+
+    private async Task<HttpResponseMessage> SendGetWithValidatedRedirectsAsync(
+        Uri initialUri,
+        CancellationToken ct = default,
+        bool isGitHubApi = false)
     {
         const int maxRedirects = 5;
         Uri currentUri = initialUri;
 
         for (int hop = 0; hop <= maxRedirects; hop++)
         {
+            using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
+            if (!request.Headers.UserAgent.Any())
+            {
+                request.Headers.UserAgent.ParseAdd("FoxyNotes-Updater/1.0.2");
+            }
+
+            if (isGitHubApi || IsGitHubApiReleasesUri(currentUri))
+            {
+                request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            }
+
             HttpResponseMessage response = await _httpClient
-                .GetAsync(currentUri, HttpCompletionOption.ResponseHeadersRead, ct)
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
                 .ConfigureAwait(false);
 
             int status = (int)response.StatusCode;
@@ -488,7 +863,7 @@ internal sealed class HttpUpdateService : IUpdateService
         {
             Timeout = TimeSpan.FromSeconds(45)
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("FoxyNotes-Updater/0.7.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("FoxyNotes-Updater/1.0.2");
         return client;
     }
 }

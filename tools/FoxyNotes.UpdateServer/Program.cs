@@ -62,7 +62,10 @@ internal static class Program
             playUrl);
 
         string outPath = Path.Combine(dir, "manifest.json");
-        await File.WriteAllTextAsync(outPath, UpdateManifestBuilder.SerializeManifest(doc), Encoding.UTF8);
+        await File.WriteAllTextAsync(
+            outPath,
+            UpdateManifestBuilder.SerializeManifest(doc),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
         Console.WriteLine($"Manifesto gerado com {doc.Packages.Count} pacote(s): {outPath}");
         return 0;
