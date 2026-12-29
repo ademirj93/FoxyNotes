@@ -2,7 +2,7 @@
 set -euo pipefail
 
 RID="${1:-linux-x64}"
-VERSION="${2:-1.0.2}"
+VERSION="${2:-1.0.3.4}"
 BASE_UPDATE_URL="${3:-https://github.com/ademirj93/FoxyNotes/releases/latest/download}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,6 +23,12 @@ DIST_DIR="${OUT_BASE}/dist"
 rm -rf "${APPDIR}"
 mkdir -p "${PUBLISH_DIR}" "${APPDIR}/usr/bin" "${APPDIR}/usr/share/applications" "${APPDIR}/usr/share/icons/hicolor/scalable/apps" "${APPDIR}/usr/share/icons/hicolor/256x256/apps" "${APPDIR}/usr/share/metainfo" "${DIST_DIR}"
 
+if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  FOUR_PART_VERSION="$VERSION"
+else
+  FOUR_PART_VERSION="${VERSION}.0"
+fi
+
 echo "==> Publicando FoxyNotes.Desktop ($RID | $VERSION)..."
 dotnet restore "${DESKTOP_PROJ}" -r "${RID}"
 dotnet publish "${DESKTOP_PROJ}" \
@@ -31,8 +37,8 @@ dotnet publish "${DESKTOP_PROJ}" \
   --no-restore \
   --self-contained true \
   -p:Version="${VERSION}" \
-  -p:AssemblyVersion="${VERSION}.0" \
-  -p:FileVersion="${VERSION}.0" \
+  -p:AssemblyVersion="${FOUR_PART_VERSION}" \
+  -p:FileVersion="${FOUR_PART_VERSION}" \
   -p:InformationalVersion="${VERSION}" \
   -o "${PUBLISH_DIR}"
 

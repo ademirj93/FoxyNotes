@@ -73,7 +73,12 @@ internal sealed class HttpUpdateService : IUpdateService
         Version? asmVer = entry.GetName().Version;
         if (asmVer is not null)
         {
-            return new SemanticVersion(asmVer.Major, asmVer.Minor, Math.Max(0, asmVer.Build)).ToString();
+            return new SemanticVersion(
+                asmVer.Major,
+                asmVer.Minor,
+                Math.Max(0, asmVer.Build),
+                PreRelease: null,
+                Revision: Math.Max(0, asmVer.Revision)).ToString();
         }
 
         return "0.7.0";
@@ -249,7 +254,19 @@ internal sealed class HttpUpdateService : IUpdateService
 
                 while (true)
                 {
-                    int read = await networkStream.ReadAsync(buffer, ct).ConfigureAwait(false);
+                    using var chunkTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    chunkTimeoutCts.CancelAfter(TimeSpan.FromSeconds(90));
+
+                    int read;
+                    try
+                    {
+                        read = await networkStream.ReadAsync(buffer, chunkTimeoutCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        throw new DomainException("A conexão estagnou durante o download da atualização. Verifique sua internet e tente novamente.");
+                    }
+
                     if (read == 0)
                     {
                         break;
@@ -721,7 +738,7 @@ internal sealed class HttpUpdateService : IUpdateService
             using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
             if (!request.Headers.UserAgent.Any())
             {
-                request.Headers.UserAgent.ParseAdd("FoxyNotes-Updater/1.0.2");
+                request.Headers.UserAgent.ParseAdd("FoxyNotes-Updater/1.0.3.4");
             }
 
             if (isGitHubApi || IsGitHubApiReleasesUri(currentUri))
@@ -729,9 +746,20 @@ internal sealed class HttpUpdateService : IUpdateService
                 request.Headers.Accept.ParseAdd("application/vnd.github+json");
             }
 
-            HttpResponseMessage response = await _httpClient
-                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
-                .ConfigureAwait(false);
+            using var headerTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            headerTimeoutCts.CancelAfter(TimeSpan.FromSeconds(45));
+
+            HttpResponseMessage response;
+            try
+            {
+                response = await _httpClient
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, headerTimeoutCts.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new DomainException("Tempo limite esgotado ao conectar ao servidor de atualizações.");
+            }
 
             int status = (int)response.StatusCode;
             if (status is 301 or 302 or 303 or 307 or 308 && response.Headers.Location is not null)
@@ -861,9 +889,11 @@ internal sealed class HttpUpdateService : IUpdateService
 
         var client = new HttpClient(handler, disposeHandler: true)
         {
-            Timeout = TimeSpan.FromSeconds(45)
+            // Individual header (45s) and stalled-chunk (90s) timeouts are enforced via CancellationTokenSource
+            // so large 85 MB+ APK downloads over slower mobile connections do not time out globally.
+            Timeout = Timeout.InfiniteTimeSpan
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("FoxyNotes-Updater/1.0.2");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("FoxyNotes-Updater/1.0.3.4");
         return client;
     }
 }

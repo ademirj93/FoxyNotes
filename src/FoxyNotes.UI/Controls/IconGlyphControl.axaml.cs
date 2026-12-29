@@ -14,6 +14,7 @@ public partial class IconGlyphControl : UserControl
 {
     private const int MaxCachedSvgIcons = 192;
 
+    private static readonly ConcurrentDictionary<string, string> s_rawSvgCache = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, SvgImage> s_svgImageCache = new(StringComparer.Ordinal);
 
     public static readonly StyledProperty<string> IconKeyProperty =
@@ -28,11 +29,11 @@ public partial class IconGlyphControl : UserControl
     private string? _lastRenderKey;
     private TextBlock? _emojiText;
     private Image? _vectorImage;
+    private bool _isAttachedToTree;
 
     public IconGlyphControl()
     {
         InitializeComponent();
-        UpdateVisual();
     }
 
     public string IconKey
@@ -56,12 +57,14 @@ public partial class IconGlyphControl : UserControl
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        _isAttachedToTree = true;
         ActualThemeVariantChanged += OnThemeChanged;
         UpdateVisual();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        _isAttachedToTree = false;
         ActualThemeVariantChanged -= OnThemeChanged;
         base.OnDetachedFromVisualTree(e);
     }
@@ -70,10 +73,11 @@ public partial class IconGlyphControl : UserControl
     {
         base.OnPropertyChanged(change);
 
-        if (change.Property == IconKeyProperty ||
-            change.Property == IconTypeProperty ||
-            change.Property == GlyphSizeProperty ||
-            change.Property == ForegroundProperty)
+        if (_isAttachedToTree &&
+            (change.Property == IconKeyProperty ||
+             change.Property == IconTypeProperty ||
+             change.Property == GlyphSizeProperty ||
+             change.Property == ForegroundProperty))
         {
             UpdateVisual();
         }
@@ -161,9 +165,12 @@ public partial class IconGlyphControl : UserControl
                 s_svgImageCache.Clear();
             }
 
-            using Stream stream = AssetLoader.Open(new Uri(assetUri));
-            using var reader = new StreamReader(stream);
-            string svgMarkup = reader.ReadToEnd();
+            string svgMarkup = s_rawSvgCache.GetOrAdd(assetUri, static uri =>
+            {
+                using Stream stream = AssetLoader.Open(new Uri(uri));
+                using var reader = new StreamReader(stream);
+                return reader.ReadToEnd();
+            });
             string coloredMarkup = svgMarkup.Replace("currentColor", hexColor, StringComparison.Ordinal);
 
             SvgSource source = SvgSource.LoadFromSvg(coloredMarkup);

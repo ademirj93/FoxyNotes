@@ -57,16 +57,35 @@ internal sealed class LocalDataPortabilityService : IDataPortabilityService
         string dbBackupPath = Path.Combine(backupDir, "foxynotes.db");
 
         // Flush WAL checkpoint and perform online atomic backup
-        await using (var source = new SqliteConnection($"Data Source={_paths.DatabaseFilePath}"))
-        await using (var destination = new SqliteConnection($"Data Source={dbBackupPath}"))
+        string sourceConnStr = new SqliteConnectionStringBuilder
         {
-            await source.OpenAsync(ct).ConfigureAwait(false);
-            await destination.OpenAsync(ct).ConfigureAwait(false);
-            source.BackupDatabase(destination);
-        }
+            DataSource = _paths.DatabaseFilePath,
+            DefaultTimeout = 10,
+            Pooling = false
+        }.ToString();
+        string destConnStr = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbBackupPath,
+            DefaultTimeout = 10,
+            Pooling = false
+        }.ToString();
 
-        // Release destination pool handle so backup directory remains movable/deletable on Windows
-        SqliteConnection.ClearAllPools();
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await using var source = new SqliteConnection(sourceConnStr);
+                await using var destination = new SqliteConnection(destConnStr);
+                await source.OpenAsync(ct).ConfigureAwait(false);
+                await destination.OpenAsync(ct).ConfigureAwait(false);
+                source.BackupDatabase(destination);
+                break;
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 5 && attempt < 4)
+            {
+                await Task.Delay(50 * attempt, ct).ConfigureAwait(false);
+            }
+        }
 
         if (Directory.Exists(_paths.AttachmentsDirectory))
         {

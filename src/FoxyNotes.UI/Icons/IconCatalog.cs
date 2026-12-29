@@ -47,6 +47,7 @@ public static class IconCatalog
         new("clipboard-check", "Checklist", "Notas e Documentos", IconType.BootstrapIcon),
         new("list-check", "Lista de tarefas", "Notas e Documentos", IconType.BootstrapIcon),
         new("pen", "Caneta", "Notas e Documentos", IconType.BootstrapIcon),
+        new("highlighter", "Marca-texto", "Notas e Documentos", IconType.BootstrapIcon),
         new("pencil-square", "Editar", "Notas e Documentos", IconType.BootstrapIcon),
 
         // Organização e Trabalho

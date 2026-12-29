@@ -1,12 +1,16 @@
 using Avalonia;
 using FoxyNotes.Application;
+using FoxyNotes.Application.Abstractions;
 using FoxyNotes.Application.Models;
 using FoxyNotes.CloudProviders;
+using FoxyNotes.Desktop.Services;
 using FoxyNotes.Infrastructure;
 using FoxyNotes.Infrastructure.Configuration;
+using FoxyNotes.Infrastructure.Persistence;
 using FoxyNotes.Infrastructure.Updates;
 using FoxyNotes.Sync;
 using FoxyNotes.UI;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -18,13 +22,36 @@ internal static class Program
     public static void Main(string[] args)
     {
         ServiceProvider serviceProvider = BuildServiceProvider();
+
+        // Warm up SQLite initialization + EF Core model compilation concurrently while
+        // Avalonia builds styles and MainWindow on the UI thread.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await serviceProvider.GetRequiredService<IAppInitializer>().InitializeAsync().ConfigureAwait(false);
+                await using AsyncServiceScope scope = serviceProvider.CreateAsyncScope();
+                _ = scope.ServiceProvider.GetRequiredService<FoxyNotesDbContext>().Model;
+            }
+            catch
+            {
+            }
+        });
+
         try
         {
             BuildAvaloniaApp(serviceProvider).StartWithClassicDesktopLifetime(args);
         }
         finally
         {
-            serviceProvider.Dispose();
+            try
+            {
+                serviceProvider.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+            finally
+            {
+                SqliteConnection.ClearAllPools();
+            }
         }
     }
 
@@ -73,6 +100,7 @@ internal static class Program
         (AppUpdateOptions updateOptions, CloudOAuthOptions oauthOptions) = FoxyNotesDeploymentConfigLoader.Load();
 
         services.AddApplication();
+        services.AddSingleton<IPdfPageRenderer, PdfiumPageRenderer>();
         services.AddInfrastructure(updateOptions: updateOptions);
         services.AddCloudProviders(oauthOptions);
         services.AddSync();

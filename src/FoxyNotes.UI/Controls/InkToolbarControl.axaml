@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FoxyNotes.UI.Controls.InkToolbarControl">
+
+  <UserControl.Styles>
+    <Style Selector="Button.ink-tool-btn">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="9,4" />
+      <Setter Property="FontSize" Value="11.5" />
+    </Style>
+    <Style Selector="Button.ink-tool-btn.active">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.ink-color-btn">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="CornerRadius" Value="11" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+    </Style>
+    <Style Selector="Button.ink-color-btn.active">
+      <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="2.5" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Background="{DynamicResource ListPaneBackgroundBrush}"
+          BorderBrush="{DynamicResource BorderSubtleBrush}"
+          BorderThickness="0,0,0,1"
+          Padding="10,7">
+    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <!-- Ferramentas de Tinta -->
+      <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,4">
+        <Button x:Name="PenButton" Classes="ink-tool-btn active" Content="Caneta" ToolTip.Tip="Caneta sensível à pressão" Click="OnSelectPenClick" />
+        <Button x:Name="CalligraphyButton" Classes="ink-tool-btn" Content="Caligrafia" ToolTip.Tip="Ponta chanfrada para escrita cursiva" Click="OnSelectCalligraphyClick" />
+        <Button x:Name="HighlighterButton" Classes="ink-tool-btn" Content="Marca-texto" ToolTip.Tip="Destaque translúcido para texto e PDFs" Click="OnSelectHighlighterClick" />
+        <Button x:Name="EraserButton" Classes="ink-tool-btn" Content="Borracha" ToolTip.Tip="Apagar traços ao tocar ou usar ponta borracha da caneta" Click="OnSelectEraserClick" />
+      </StackPanel>
+
+      <!-- Cores rápidas -->
+      <StackPanel x:Name="ColorSwatchesPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,10,4" VerticalAlignment="Center">
+        <Button Classes="ink-color-btn active" Tag="#1E293B" Background="#1E293B" ToolTip.Tip="Preto / Grafite" Click="OnColorSwatchClick" />
+        <Button Classes="ink-color-btn" Tag="#2563EB" Background="#2563EB" ToolTip.Tip="Azul caneta" Click="OnColorSwatchClick" />
+        <Button Classes="ink-color-btn" Tag="#DC2626" Background="#DC2626" ToolTip.Tip="Vermelho correção" Click="OnColorSwatchClick" />
+        <Button Classes="ink-color-btn" Tag="#16A34A" Background="#16A34A" ToolTip.Tip="Verde" Click="OnColorSwatchClick" />
+        <Button Classes="ink-color-btn" Tag="#7C3AED" Background="#7C3AED" ToolTip.Tip="Roxo" Click="OnColorSwatchClick" />
+        <Button Classes="ink-color-btn" Tag="#F59E0B" Background="#F59E0B" ToolTip.Tip="Amarelo / Laranja destaque" Click="OnColorSwatchClick" />
+      </StackPanel>
+
+      <!-- Espessura -->
+      <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,4">
+        <Button x:Name="ThinButton" Classes="ink-tool-btn" Content="Fina" Click="OnSelectWidthClick" Tag="1.8" />
+        <Button x:Name="MediumButton" Classes="ink-tool-btn active" Content="Média" Click="OnSelectWidthClick" Tag="3.2" />
+        <Button x:Name="ThickButton" Classes="ink-tool-btn" Content="Grossa" Click="OnSelectWidthClick" Tag="6.0" />
+      </StackPanel>
+
+      <!-- Rejeição de Palma & Ações -->
+      <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,4">
+        <Button x:Name="PenOnlyButton"
+                Classes="ink-tool-btn"
+                Content="Caneta + Toque"
+                ToolTip.Tip="Alternar Rejeição de Palma (Somente Caneta bloqueia toque acidental da mão)"
+                Click="OnTogglePenOnlyClick" />
+        <Button x:Name="UndoButton" Classes="ink-tool-btn" Content="Desfazer" IsEnabled="False" Click="OnUndoClick" />
+        <Button x:Name="RedoButton" Classes="ink-tool-btn" Content="Refazer" IsEnabled="False" Click="OnRedoClick" />
+        <Button x:Name="ClearButton" Classes="ink-tool-btn" Content="Limpar" Foreground="{DynamicResource DangerBrush}" IsEnabled="False" Click="OnClearClick" />
+      </StackPanel>
+    </WrapPanel>
+  </Border>
+</UserControl>

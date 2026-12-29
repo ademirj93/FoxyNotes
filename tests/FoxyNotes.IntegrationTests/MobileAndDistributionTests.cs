@@ -121,7 +121,7 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
     }
 
     [Fact]
-    public void InstalledAppVersion_Should_Be_1_0_2()
+    public void InstalledAppVersion_Should_Be_1_0_3_4()
     {
         string? uiInfoVer = typeof(MobileShellViewModel).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
@@ -129,10 +129,93 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
             .FirstOrDefault()
             ?.InformationalVersion;
 
-        Assert.Equal("1.0.2", uiInfoVer?.Split('+')[0]);
+        Assert.Equal("1.0.3.4", uiInfoVer?.Split('+')[0]);
 
         IUpdateService updateService = _serviceProvider.GetRequiredService<IUpdateService>();
         Assert.NotNull(updateService);
+    }
+
+    [Fact]
+    public async Task MobileShellViewModel_Should_Support_WhiteboardMode_And_UpdateSheetInstallFlow()
+    {
+        string customRoot = Path.Combine(Path.GetTempPath(), $"FoxyMobileUpd_{Guid.NewGuid():N}");
+        var launcher = new RecordingFileLauncher();
+        byte[] apkBytes;
+        using (var ms = new MemoryStream())
+        {
+            using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            {
+                System.IO.Compression.ZipArchiveEntry e = zip.CreateEntry("AndroidManifest.xml");
+                using Stream s = e.Open();
+                s.Write(System.Text.Encoding.UTF8.GetBytes("manifest"));
+            }
+
+            apkBytes = ms.ToArray();
+        }
+
+        string apkSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(apkBytes));
+        var stubUpdate = new StubMobileUpdateService(apkBytes, apkSha);
+
+        var services = new ServiceCollection();
+        services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
+        services.AddApplication();
+        services.AddInfrastructure(new LocalStorageOptions { CustomRootDirectory = customRoot });
+        services.AddCloudProviders();
+        services.AddSync();
+        services.AddSingleton<IShareContentService>(_shareRecorder);
+        services.AddSingleton<IFileLauncher>(launcher);
+        services.AddSingleton<IUpdateService>(stubUpdate);
+        services.AddUI();
+        services.AddSingleton<IThemeManager, TestThemeManager>();
+        services.AddSingleton<IUiDispatcher, ImmediateDispatcher>();
+
+        await using ServiceProvider sp = services.BuildServiceProvider();
+        try
+        {
+            MobileShellViewModel mobileVm = sp.GetRequiredService<MobileShellViewModel>();
+            await mobileVm.InitializeAsync();
+
+            // 1. Mobile FAB chooser -> Nova lousa opens whiteboard note directly in editor
+            mobileVm.OpenCreateNoteChooserCommand.Execute(null);
+            Assert.True(mobileVm.IsCreateNoteChooserOpen);
+
+            await mobileVm.CreateWhiteboardNoteFromFabCommand.ExecuteAsync(null);
+            Assert.False(mobileVm.IsCreateNoteChooserOpen);
+            Assert.True(mobileVm.IsEditorScreenOpen);
+            Assert.True(mobileVm.Shell.Editor.IsDigitalNotebook);
+            Assert.NotNull(mobileVm.Shell.Editor.DigitalNotebookSlot);
+            Assert.Equal("pen", mobileVm.Shell.Editor.IconKey);
+            Assert.True(await mobileVm.TryHandleSystemBackAsync());
+
+            // 2. Check for update -> SettingsViewModel wires Mobile Update Bottom Sheet -> Download & Install
+            await mobileVm.Shell.Settings.CheckForUpdatesCommand.ExecuteAsync(null);
+            Assert.True(mobileVm.Shell.Settings.HasAvailableUpdate);
+            Assert.NotNull(mobileVm.Shell.Settings.RequestOpenUpdateDialogAsync);
+
+            Task openTask = mobileVm.Shell.Settings.OpenAvailableUpdateCommand.ExecuteAsync(null);
+            Assert.True(mobileVm.IsUpdateSheetOpen);
+            Assert.NotNull(mobileVm.MobileUpdateVm);
+
+            await mobileVm.MobileUpdateVm!.StartDownloadCommand.ExecuteAsync(null);
+            Assert.True(mobileVm.MobileUpdateVm.IsDownloadedAndVerified);
+
+            mobileVm.MobileUpdateVm.IsInstallConfirmed = true;
+            await mobileVm.MobileUpdateVm.InstallUpdateCommand.ExecuteAsync(null);
+            await openTask;
+
+            Assert.False(mobileVm.IsUpdateSheetOpen);
+            Assert.NotNull(launcher.LastOpenedPath);
+            Assert.EndsWith("FoxyNotes-1.0.3.1-android.apk", launcher.LastOpenedPath, StringComparison.Ordinal);
+            Assert.True(File.Exists(launcher.LastOpenedPath));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(customRoot))
+            {
+                Directory.Delete(customRoot, recursive: true);
+            }
+        }
     }
 
     [Fact]
@@ -351,5 +434,65 @@ public sealed class MobileAndDistributionTests : IAsyncLifetime
     private sealed class ImmediateDispatcher : IUiDispatcher
     {
         public Task InvokeAsync(Func<Task> action) => action();
+    }
+
+    private sealed class RecordingFileLauncher : IFileLauncher
+    {
+        public string? LastOpenedPath { get; private set; }
+
+        public Task<bool> OpenLocalFileAsync(string localFilePath, CancellationToken ct = default)
+        {
+            LastOpenedPath = localFilePath;
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class StubMobileUpdateService(byte[] apkBytes, string sha256) : IUpdateService
+    {
+        public string GetInstalledVersion() => "1.0.3";
+        public Task<string?> GetManifestUrlAsync(CancellationToken ct = default) => Task.FromResult<string?>("https://updates.foxynotes.example/manifest.json");
+        public Task SetManifestUrlAsync(string? manifestUrl, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<bool> GetAutoCheckEnabledAsync(CancellationToken ct = default) => Task.FromResult(false);
+        public Task SetAutoCheckEnabledAsync(bool enabled, CancellationToken ct = default) => Task.CompletedTask;
+        public void DiscardStagedUpdate(DownloadedUpdatePackageDto? downloadedPackage) { }
+
+        public Task<UpdateCheckResultDto> CheckForUpdatesAsync(CancellationToken ct = default)
+        {
+            var asset = new UpdatePackageAsset(
+                UpdatePlatformKind.Android,
+                "any",
+                UpdatePackageFormat.AndroidApk,
+                "https://updates.foxynotes.example/FoxyNotes-1.0.3.1-android.apk",
+                "FoxyNotes-1.0.3.1-android.apk",
+                apkBytes.LongLength,
+                sha256);
+
+            var info = new AvailableUpdateInfoDto(
+                "1.0.3",
+                "1.0.3.1",
+                DateTimeOffset.UtcNow,
+                "Novo modo Lousa e correção de atualização Android",
+                asset,
+                UpdatePlatformKind.Android,
+                "arm64");
+
+            return Task.FromResult(new UpdateCheckResultDto(true, true, "1.0.3", info, "Nova versão 1.0.3.1 disponível!"));
+        }
+
+        public async Task<DownloadedUpdatePackageDto> DownloadAndVerifyPackageAsync(
+            AvailableUpdateInfoDto update,
+            IProgress<UpdateDownloadProgress>? progress = null,
+            CancellationToken ct = default)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), $"FoxyStubApk_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(dir);
+            string filePath = Path.Combine(dir, update.Asset.FileName);
+            await File.WriteAllBytesAsync(filePath, apkBytes, ct);
+            progress?.Report(new UpdateDownloadProgress(apkBytes.LongLength, apkBytes.LongLength, 100));
+            return new DownloadedUpdatePackageDto(update.LatestVersion, update.Asset, filePath, sha256, SignatureVerificationStatus.NotApplicable, "SHA-256 verificado");
+        }
+
+        public Task<UpdateInstallLaunchResultDto> ApplyDownloadedUpdateAsync(DownloadedUpdatePackageDto downloadedPackage, CancellationToken ct = default) =>
+            Task.FromResult(new UpdateInstallLaunchResultDto(true, false, null, downloadedPackage.LocalFilePath, Path.GetTempPath(), "APK pronto"));
     }
 }

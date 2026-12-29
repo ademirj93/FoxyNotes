@@ -122,15 +122,35 @@
         </Grid>
 
         <StackPanel Grid.Row="1" Spacing="6" Margin="12,4,12,12">
-          <Button Command="{Binding CreateNewNoteCommand}"
-                  Background="{DynamicResource AccentPrimaryBrush}"
-                  Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
-                  CornerRadius="8"
-                  Padding="12,8"
-                  HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Center"
-                  FontWeight="SemiBold"
-                  Content="+ Nova nota" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+            <Button Grid.Column="0"
+                    Command="{Binding CreateNewNoteCommand}"
+                    Background="{DynamicResource AccentPrimaryBrush}"
+                    Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                    CornerRadius="8"
+                    Padding="8,8"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    FontWeight="SemiBold"
+                    FontSize="12.5"
+                    Content="+ Nova nota" />
+            <Button Grid.Column="1"
+                    Command="{Binding CreateNewWhiteboardNoteCommand}"
+                    ToolTip.Tip="Criar nota diretamente no modelo de lousa para escrita à mão / caneta"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    Foreground="{DynamicResource AccentPrimaryBrush}"
+                    CornerRadius="8"
+                    Padding="8,8"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    FontWeight="SemiBold"
+                    FontSize="12.5">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <controls:IconGlyphControl IconKey="pen" IconType="BootstrapIcon" GlyphSize="13" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="Nova lousa" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
           <Button Command="{Binding CreateNewNotebookCommand}"
                   Background="{DynamicResource SurfaceSubtleBrush}"
                   Foreground="{DynamicResource TextPrimaryBrush}"
@@ -480,6 +500,17 @@
                   VerticalContentAlignment="Center">
             <controls:IconGlyphControl IconKey="plus-lg" IconType="BootstrapIcon" GlyphSize="16" Foreground="{DynamicResource AccentPrimaryForegroundBrush}" />
           </Button>
+          <Button ToolTip.Tip="Nova lousa (escrita à mão)"
+                  Command="{Binding CreateNewWhiteboardNoteCommand}"
+                  Background="{DynamicResource AccentSoftBrush}"
+                  Foreground="{DynamicResource AccentPrimaryBrush}"
+                  CornerRadius="8"
+                  Width="36"
+                  Height="36"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center">
+            <controls:IconGlyphControl IconKey="pen" IconType="BootstrapIcon" GlyphSize="15" Foreground="{DynamicResource AccentPrimaryBrush}" />
+          </Button>
         </StackPanel>
 
         <StackPanel Grid.Row="1" Spacing="4" Margin="0,16" HorizontalAlignment="Center">
@@ -669,13 +700,21 @@
                          TextWrapping="Wrap"
                          TextAlignment="Center"
                          Foreground="{DynamicResource TextSecondaryBrush}" />
-              <Button Content="+ Criar nota"
-                      Command="{Binding CreateNewNoteCommand}"
-                      HorizontalAlignment="Center"
-                      Background="{DynamicResource AccentPrimaryBrush}"
-                      Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
-                      Padding="12,7"
-                      CornerRadius="8" />
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                <Button Content="+ Criar nota"
+                        Command="{Binding CreateNewNoteCommand}"
+                        Background="{DynamicResource AccentPrimaryBrush}"
+                        Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                        Padding="12,7"
+                        CornerRadius="8" />
+                <Button Content="Nova lousa"
+                        Command="{Binding CreateNewWhiteboardNoteCommand}"
+                        Background="{DynamicResource AccentSoftBrush}"
+                        Foreground="{DynamicResource AccentPrimaryBrush}"
+                        FontWeight="SemiBold"
+                        Padding="12,7"
+                        CornerRadius="8" />
+              </StackPanel>
             </StackPanel>
 
             <!-- Modo 1: Lista Compacta -->
@@ -922,13 +961,25 @@
             <TextBlock Text="Organize suas notas em cadernos, tags, favoritos e filtros combinados."
                        FontSize="13"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
-            <Button Content="+ Nova nota"
-                    Command="{Binding CreateNewNoteCommand}"
-                    HorizontalAlignment="Center"
-                    Background="{DynamicResource AccentPrimaryBrush}"
-                    Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
-                    Padding="14,8"
-                    CornerRadius="8" />
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+              <Button Content="+ Nova nota"
+                      Command="{Binding CreateNewNoteCommand}"
+                      Background="{DynamicResource AccentPrimaryBrush}"
+                      Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
+                      Padding="14,8"
+                      CornerRadius="8" />
+              <Button Command="{Binding CreateNewWhiteboardNoteCommand}"
+                      Background="{DynamicResource AccentSoftBrush}"
+                      Foreground="{DynamicResource AccentPrimaryBrush}"
+                      FontWeight="SemiBold"
+                      Padding="14,8"
+                      CornerRadius="8">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <controls:IconGlyphControl IconKey="pen" IconType="BootstrapIcon" GlyphSize="14" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+                  <TextBlock Text="Nova lousa (caneta)" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
           </StackPanel>
 
           <Grid IsVisible="{Binding HasSelectedNote}" RowDefinitions="Auto,Auto,Auto,*">
@@ -1080,8 +1131,20 @@
               </Grid>
             </Border>
 
-            <!-- Editor Rico em Blocos -->
-            <controls:NoteEditorControl Grid.Row="3" DataContext="{Binding Editor}" />
+            <!-- Modelo 1: Editor Rico em Blocos | Modelo 2: Caderno Digital Estilo OneNote -->
+            <Panel Grid.Row="3">
+              <Panel IsVisible="{Binding !Editor.IsDigitalNotebook}">
+                <controls:NoteEditorControl DataContext="{Binding Editor}" />
+              </Panel>
+              <ContentControl Content="{Binding Editor.DigitalNotebookSlot}"
+                              IsVisible="{Binding Editor.IsDigitalNotebook}">
+                <ContentControl.ContentTemplate>
+                  <DataTemplate x:DataType="vm:DigitalNotebookViewSlot">
+                    <controls:DigitalNotebookControl DataContext="{Binding Editor}" />
+                  </DataTemplate>
+                </ContentControl.ContentTemplate>
+              </ContentControl>
+            </Panel>
           </Grid>
         </Panel>
       </Border>
@@ -1100,7 +1163,13 @@
                 Padding="12,6"
                 CornerRadius="8" />
       </Border>
-      <views:SettingsView Grid.Row="1" DataContext="{Binding Settings}" />
+      <ContentControl Grid.Row="1" Content="{Binding SettingsSlot}">
+        <ContentControl.ContentTemplate>
+          <DataTemplate x:DataType="vm:SettingsViewSlot">
+            <views:SettingsView DataContext="{Binding Settings}" />
+          </DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
     </Grid>
   </Grid>
 </UserControl>

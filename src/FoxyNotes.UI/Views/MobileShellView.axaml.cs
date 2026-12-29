@@ -19,14 +19,23 @@ public partial class MobileShellView : UserControl
 
     public MobileShellView(
         MobileShellViewModel viewModel,
-        AvaloniaFileLauncher fileLauncher,
+        IFileLauncher fileLauncher,
         DesktopShareContentService? desktopShare = null) : this()
     {
         _viewModel = viewModel;
         DataContext = viewModel;
 
-        fileLauncher.AttachTopLevelProvider(() => TopLevel.GetTopLevel(this));
+        (fileLauncher as AvaloniaFileLauncher)?.AttachTopLevelProvider(() => TopLevel.GetTopLevel(this));
         desktopShare?.AttachTopLevelProvider(() => TopLevel.GetTopLevel(this));
+
+        viewModel.RequestOpenExternalUriAsync = async url =>
+        {
+            TopLevel? topLevel = TopLevel.GetTopLevel(this);
+            if (topLevel is not null && Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
+            {
+                await topLevel.Launcher.LaunchUriAsync(uri);
+            }
+        };
 
         viewModel.Shell.Editor.RequestPickFilesAsync = async imagesOnly =>
         {
@@ -57,6 +66,30 @@ public partial class MobileShellView : UserControl
                 Title = imagesOnly ? "Selecionar imagem da galeria" : "Selecionar arquivo do dispositivo",
                 AllowMultiple = true,
                 FileTypeFilter = filters
+            });
+
+            return picked.Select(f => new FileInputRequest(f.Name, f.OpenReadAsync)).ToList();
+        };
+
+        viewModel.Shell.Editor.RequestPickPdfFilesAsync = async () =>
+        {
+            TopLevel? topLevel = TopLevel.GetTopLevel(this);
+            if (topLevel is null)
+            {
+                return [];
+            }
+
+            IReadOnlyList<IStorageFile> picked = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Importar PDF para anotações (até 5 MB)",
+                AllowMultiple = true,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Documentos PDF")
+                    {
+                        Patterns = ["*.pdf"]
+                    }
+                ]
             });
 
             return picked.Select(f => new FileInputRequest(f.Name, f.OpenReadAsync)).ToList();

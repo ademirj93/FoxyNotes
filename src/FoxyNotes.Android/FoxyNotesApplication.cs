@@ -12,6 +12,7 @@ using FoxyNotes.Infrastructure.Configuration;
 using FoxyNotes.Infrastructure.Updates;
 using FoxyNotes.Sync;
 using FoxyNotes.UI;
+using FoxyNotes.UI.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -49,6 +50,8 @@ public sealed class FoxyNotesApplication : AvaloniaAndroidApplication<App>
         (AppUpdateOptions updateOptions, CloudOAuthOptions oauthOptions) = FoxyNotesDeploymentConfigLoader.Load();
 
         services.AddApplication();
+        services.AddSingleton<IPdfPageRenderer, AndroidPdfPageRenderer>();
+        services.AddSingleton<IFileLauncher, AndroidFileLauncher>();
         services.AddInfrastructure(updateOptions: updateOptions);
         services.AddCloudProviders(oauthOptions);
         services.AddSync();

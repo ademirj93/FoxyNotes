@@ -3,15 +3,22 @@ using System.Windows.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
+using FoxyNotes.Application.Abstractions;
 using FoxyNotes.Application.Models;
 using FoxyNotes.Domain.Documents;
 
 namespace FoxyNotes.UI.ViewModels;
 
+public sealed record InkCanvasBlockSlot(NoteBlockViewModel Block);
+
+public sealed record PdfAnnotationBlockSlot(NoteBlockViewModel Block);
+
 public sealed partial class NoteBlockLineViewModel : ViewModelBase
 {
     private bool _suppressNotifications;
+    private bool _syncingEditable;
     private bool _runsDirty;
+    private string _lastEditableText;
 
     public NoteBlockLineViewModel(
         Guid id,
@@ -24,6 +31,10 @@ public sealed partial class NoteBlockLineViewModel : ViewModelBase
         _isChecked = isChecked;
         _runs = runs.Count > 0 ? runs : [new TextRun(string.Empty)];
         _rawMarkupText = InlineMarkupParser.Serialize(_runs);
+        (_editableText, _highlightSpans) = parentBlock.IsCode
+            ? (_rawMarkupText, (IReadOnlyList<TextHighlightSpan>)[])
+            : InlineMarkupParser.ExtractEditableAndHighlightSpans(_rawMarkupText);
+        _lastEditableText = _editableText;
     }
 
     public Guid Id { get; }
@@ -31,6 +42,12 @@ public sealed partial class NoteBlockLineViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _rawMarkupText;
+
+    [ObservableProperty]
+    private string _editableText;
+
+    [ObservableProperty]
+    private IReadOnlyList<TextHighlightSpan> _highlightSpans;
 
     [ObservableProperty]
     private IReadOnlyList<TextRun> _runs;
@@ -67,9 +84,11 @@ public sealed partial class NoteBlockLineViewModel : ViewModelBase
     public void SetRawTextSilent(string value)
     {
         _suppressNotifications = true;
+        _syncingEditable = true;
         try
         {
             RawMarkupText = value;
+            SyncEditableFromRawInternal(value);
             if (!IsEditing)
             {
                 Runs = InlineMarkupParser.Parse(value);
@@ -82,8 +101,60 @@ public sealed partial class NoteBlockLineViewModel : ViewModelBase
         }
         finally
         {
+            _syncingEditable = false;
             _suppressNotifications = false;
         }
+    }
+
+    public void SetEditableWithSpans(
+        string editable,
+        IReadOnlyList<TextHighlightSpan> spans,
+        bool suppressNotifications = false)
+    {
+        _syncingEditable = true;
+        bool prevSuppress = _suppressNotifications;
+        if (suppressNotifications)
+        {
+            _suppressNotifications = true;
+        }
+
+        try
+        {
+            IReadOnlyList<TextHighlightSpan> normalized = ParentBlock.IsCode
+                ? []
+                : InlineMarkupParser.NormalizeHighlightSpans(spans, editable.Length);
+            _lastEditableText = editable;
+            EditableText = editable;
+            HighlightSpans = normalized;
+            string composed = ParentBlock.IsCode
+                ? editable
+                : InlineMarkupParser.ComposeMarkupWithHighlightSpans(editable, normalized);
+            RawMarkupText = composed;
+            if (!IsEditing)
+            {
+                Runs = InlineMarkupParser.Parse(composed);
+                _runsDirty = false;
+            }
+            else
+            {
+                _runsDirty = true;
+            }
+        }
+        finally
+        {
+            _suppressNotifications = prevSuppress;
+            _syncingEditable = false;
+        }
+    }
+
+    private void SyncEditableFromRawInternal(string value)
+    {
+        (string editable, IReadOnlyList<TextHighlightSpan> spans) = ParentBlock.IsCode
+            ? (value ?? string.Empty, (IReadOnlyList<TextHighlightSpan>)[])
+            : InlineMarkupParser.ExtractEditableAndHighlightSpans(value);
+        _lastEditableText = editable;
+        EditableText = editable;
+        HighlightSpans = spans;
     }
 
     public void SetCheckedSilent(bool isChecked)
@@ -128,16 +199,77 @@ public sealed partial class NoteBlockLineViewModel : ViewModelBase
         ParentBlock.OnSubLineCheckedChanged(this, value);
     }
 
+    internal static bool ContainsHighlightMarkupTag(string? text) =>
+        !string.IsNullOrEmpty(text) &&
+        (text.Contains("<mark", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("<hl", StringComparison.OrdinalIgnoreCase));
+
     partial void OnIsEditingChanged(bool value)
     {
         if (!value)
         {
             SyncRunsIfDirty();
+            if (!ParentBlock.IsCode && ContainsHighlightMarkupTag(EditableText))
+            {
+                _syncingEditable = true;
+                try
+                {
+                    SyncEditableFromRawInternal(RawMarkupText ?? string.Empty);
+                }
+                finally
+                {
+                    _syncingEditable = false;
+                }
+            }
+        }
+    }
+
+    partial void OnEditableTextChanged(string value)
+    {
+        if (_syncingEditable)
+        {
+            return;
+        }
+
+        string safeValue = value ?? string.Empty;
+        string prev = _lastEditableText;
+        _lastEditableText = safeValue;
+
+        IReadOnlyList<TextHighlightSpan> adjusted = ParentBlock.IsCode
+            ? []
+            : InlineMarkupParser.AdjustHighlightSpansForTextEdit(HighlightSpans, prev, safeValue);
+
+        string composed = ParentBlock.IsCode
+            ? safeValue
+            : InlineMarkupParser.ComposeMarkupWithHighlightSpans(safeValue, adjusted);
+
+        _syncingEditable = true;
+        try
+        {
+            HighlightSpans = adjusted;
+            RawMarkupText = composed;
+        }
+        finally
+        {
+            _syncingEditable = false;
         }
     }
 
     partial void OnRawMarkupTextChanged(string value)
     {
+        if (!_syncingEditable)
+        {
+            _syncingEditable = true;
+            try
+            {
+                SyncEditableFromRawInternal(value);
+            }
+            finally
+            {
+                _syncingEditable = false;
+            }
+        }
+
         if (IsEditing)
         {
             _runsDirty = true;
@@ -157,30 +289,47 @@ public sealed partial class NoteBlockLineViewModel : ViewModelBase
 
 public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 {
+    private readonly IPdfPageRenderer? _pdfRenderer;
     private bool _suppressShortcuts;
     private bool _suppressNotifications;
     private bool _syncingLineZero;
+    private bool _syncingEditable;
     private bool _runsDirty;
+    private string _lastEditableText;
 
     public NoteBlockViewModel(
         NoteBlock block,
         ICommand? openAttachmentCommand = null,
         ICommand? removeAttachmentBlockCommand = null,
         ICommand? duplicateBlockCommand = null,
-        ICommand? deleteBlockCommand = null)
+        ICommand? deleteBlockCommand = null,
+        ICommand? convertToPdfAnnotationCommand = null,
+        IPdfPageRenderer? pdfRenderer = null)
     {
+        _pdfRenderer = pdfRenderer;
         Id = block.Id;
         _blockType = block.Type;
         _isChecked = block.IsChecked;
         _language = block.Language;
         _attachmentId = block.AttachmentId;
         _caption = block.Caption;
+        _inkData = block.Ink ?? (block.Type switch
+        {
+            NoteBlockType.InkCanvas => InkCanvasData.CreateDefaultCanvas(),
+            NoteBlockType.PdfDocument => InkCanvasData.CreateForPdf(),
+            _ => null
+        });
         _runs = block.Runs.Count > 0 ? block.Runs : [new TextRun(string.Empty)];
         _rawMarkupText = InlineMarkupParser.Serialize(_runs);
+        (_editableText, _highlightSpans) = block.Type == NoteBlockType.Code
+            ? (_rawMarkupText, (IReadOnlyList<TextHighlightSpan>)[])
+            : InlineMarkupParser.ExtractEditableAndHighlightSpans(_rawMarkupText);
+        _lastEditableText = _editableText;
         OpenAttachmentCommand = openAttachmentCommand;
         RemoveAttachmentBlockCommand = removeAttachmentBlockCommand;
         DuplicateBlockCommand = duplicateBlockCommand;
         DeleteBlockCommand = deleteBlockCommand;
+        ConvertToPdfAnnotationCommand = convertToPdfAnnotationCommand;
 
         var primaryLine = new NoteBlockLineViewModel(block.Id, this, _runs, _isChecked);
         Lines.Add(primaryLine);
@@ -200,6 +349,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
     public ICommand? RemoveAttachmentBlockCommand { get; }
     public ICommand? DuplicateBlockCommand { get; }
     public ICommand? DeleteBlockCommand { get; }
+    public ICommand? ConvertToPdfAnnotationCommand { get; }
 
     public ObservableCollection<NoteBlockLineViewModel> Lines { get; } = [];
     public NoteBlockLineViewModel? ActiveLine { get; set; }
@@ -209,6 +359,12 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private string _rawMarkupText;
+
+    [ObservableProperty]
+    private string _editableText;
+
+    [ObservableProperty]
+    private IReadOnlyList<TextHighlightSpan> _highlightSpans;
 
     [ObservableProperty]
     private IReadOnlyList<TextRun> _runs;
@@ -226,6 +382,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
     private string? _caption;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPdfAttachmentCard))]
     private string _attachmentFileName = string.Empty;
 
     [ObservableProperty]
@@ -238,6 +395,9 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
     private Bitmap? _imagePreview;
 
     [ObservableProperty]
+    private InkCanvasData? _inkData;
+
+    [ObservableProperty]
     private int _listIndex = 1;
 
     [ObservableProperty]
@@ -245,9 +405,17 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
     public bool IsDivider => BlockType == NoteBlockType.Divider;
     public bool IsImage => BlockType == NoteBlockType.Image;
+    private InkCanvasBlockSlot? _inkSlot;
+    private PdfAnnotationBlockSlot? _pdfSlot;
+
     public bool IsAttachment => BlockType == NoteBlockType.Attachment;
+    public bool IsInkCanvas => BlockType == NoteBlockType.InkCanvas;
+    public bool IsPdfDocument => BlockType == NoteBlockType.PdfDocument;
+    public InkCanvasBlockSlot? InkSlot => IsInkCanvas ? (_inkSlot ??= new InkCanvasBlockSlot(this)) : null;
+    public PdfAnnotationBlockSlot? PdfSlot => IsPdfDocument ? (_pdfSlot ??= new PdfAnnotationBlockSlot(this)) : null;
+    public bool IsPdfAttachmentCard => IsAttachment && AttachmentFileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
     public bool IsCode => BlockType == NoteBlockType.Code;
-    public bool IsTextEditable => BlockType is not NoteBlockType.Divider and not NoteBlockType.Image and not NoteBlockType.Attachment;
+    public bool IsTextEditable => BlockType is not NoteBlockType.Divider and not NoteBlockType.Image and not NoteBlockType.Attachment and not NoteBlockType.InkCanvas and not NoteBlockType.PdfDocument;
     public bool IsStandardTextBlock => IsTextEditable && !IsCode;
     public bool IsChecklist => BlockType == NoteBlockType.Checklist;
     public bool IsBulleted => BlockType == NoteBlockType.BulletedList;
@@ -290,6 +458,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
     };
 
     public event Action? ContentChanged;
+    public event Action? BeforeMutating;
     public event Action<NoteBlockViewModel>? DividerShortcutTriggered;
     public event Action<NoteBlockViewModel>? ShortcutApplied;
 
@@ -369,6 +538,8 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        BeforeMutating?.Invoke();
+
         if (Lines.Count > 0 && ReferenceEquals(line, Lines[0]))
         {
             _syncingLineZero = true;
@@ -416,9 +587,23 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
     partial void OnBlockTypeChanged(NoteBlockType oldValue, NoteBlockType newValue)
     {
+        if (newValue == NoteBlockType.InkCanvas && InkData is null)
+        {
+            InkData = InkCanvasData.CreateDefaultCanvas();
+        }
+        else if (newValue == NoteBlockType.PdfDocument && InkData is null)
+        {
+            InkData = InkCanvasData.CreateForPdf();
+        }
+
         OnPropertyChanged(nameof(IsDivider));
         OnPropertyChanged(nameof(IsImage));
         OnPropertyChanged(nameof(IsAttachment));
+        OnPropertyChanged(nameof(IsInkCanvas));
+        OnPropertyChanged(nameof(IsPdfDocument));
+        OnPropertyChanged(nameof(InkSlot));
+        OnPropertyChanged(nameof(PdfSlot));
+        OnPropertyChanged(nameof(IsPdfAttachmentCard));
         OnPropertyChanged(nameof(IsTextEditable));
         OnPropertyChanged(nameof(IsStandardTextBlock));
         OnPropertyChanged(nameof(IsChecklist));
@@ -457,6 +642,11 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
 
     partial void OnIsCheckedChanged(bool value)
     {
+        if (!_suppressNotifications)
+        {
+            BeforeMutating?.Invoke();
+        }
+
         if (!_syncingLineZero && Lines.Count > 0)
         {
             _syncingLineZero = true;
@@ -489,6 +679,19 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         if (!value)
         {
             SyncRunsIfDirty();
+            if (BlockType != NoteBlockType.Code && NoteBlockLineViewModel.ContainsHighlightMarkupTag(EditableText))
+            {
+                _syncingEditable = true;
+                try
+                {
+                    SyncEditableFromRawInternal(RawMarkupText ?? string.Empty);
+                }
+                finally
+                {
+                    _syncingEditable = false;
+                }
+            }
+
             foreach (NoteBlockLineViewModel line in Lines)
             {
                 line.IsEditing = false;
@@ -504,11 +707,55 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         }
     }
 
+    partial void OnEditableTextChanged(string value)
+    {
+        if (_syncingEditable)
+        {
+            return;
+        }
+
+        string safeValue = value ?? string.Empty;
+        string prev = _lastEditableText;
+        _lastEditableText = safeValue;
+
+        IReadOnlyList<TextHighlightSpan> adjusted = BlockType == NoteBlockType.Code
+            ? []
+            : InlineMarkupParser.AdjustHighlightSpansForTextEdit(HighlightSpans, prev, safeValue);
+
+        string composed = BlockType == NoteBlockType.Code
+            ? safeValue
+            : InlineMarkupParser.ComposeMarkupWithHighlightSpans(safeValue, adjusted);
+
+        _syncingEditable = true;
+        try
+        {
+            HighlightSpans = adjusted;
+            RawMarkupText = composed;
+        }
+        finally
+        {
+            _syncingEditable = false;
+        }
+    }
+
     partial void OnRawMarkupTextChanged(string value)
     {
         if (!_suppressShortcuts && BlockType != NoteBlockType.Code && TryApplyMarkdownPrefixShortcut(value))
         {
             return;
+        }
+
+        if (!_syncingEditable)
+        {
+            _syncingEditable = true;
+            try
+            {
+                SyncEditableFromRawInternal(value);
+            }
+            finally
+            {
+                _syncingEditable = false;
+            }
         }
 
         if (IsEditing)
@@ -538,6 +785,66 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         {
             ContentChanged?.Invoke();
         }
+    }
+
+    public void SetEditableWithSpansWithoutShortcut(string editable, IReadOnlyList<TextHighlightSpan> spans)
+    {
+        _suppressShortcuts = true;
+        _syncingEditable = true;
+        try
+        {
+            IReadOnlyList<TextHighlightSpan> normalized = BlockType == NoteBlockType.Code
+                ? []
+                : InlineMarkupParser.NormalizeHighlightSpans(spans, editable.Length);
+            _lastEditableText = editable;
+            EditableText = editable;
+            HighlightSpans = normalized;
+            RawMarkupText = BlockType == NoteBlockType.Code
+                ? editable
+                : InlineMarkupParser.ComposeMarkupWithHighlightSpans(editable, normalized);
+            if (IsEditing)
+            {
+                _runsDirty = true;
+            }
+            else
+            {
+                Runs = InlineMarkupParser.Parse(RawMarkupText);
+                _runsDirty = false;
+            }
+
+            if (!_syncingLineZero && Lines.Count > 0)
+            {
+                _syncingLineZero = true;
+                try
+                {
+                    Lines[0].SetEditableWithSpans(editable, normalized, suppressNotifications: true);
+                }
+                finally
+                {
+                    _syncingLineZero = false;
+                }
+            }
+
+            if (!_suppressNotifications)
+            {
+                ContentChanged?.Invoke();
+            }
+        }
+        finally
+        {
+            _syncingEditable = false;
+            _suppressShortcuts = false;
+        }
+    }
+
+    private void SyncEditableFromRawInternal(string value)
+    {
+        (string editable, IReadOnlyList<TextHighlightSpan> spans) = BlockType == NoteBlockType.Code
+            ? (value ?? string.Empty, (IReadOnlyList<TextHighlightSpan>)[])
+            : InlineMarkupParser.ExtractEditableAndHighlightSpans(value);
+        _lastEditableText = editable;
+        EditableText = editable;
+        HighlightSpans = spans;
     }
 
     public void SyncRunsIfDirty()
@@ -596,6 +903,16 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
             return new NoteBlock(Id, NoteBlockType.Attachment, [], AttachmentId: AttachmentId, Caption: Caption ?? AttachmentFileName);
         }
 
+        if (BlockType == NoteBlockType.InkCanvas)
+        {
+            return new NoteBlock(Id, NoteBlockType.InkCanvas, [], Caption: Caption, Ink: InkData ?? InkCanvasData.CreateDefaultCanvas());
+        }
+
+        if (BlockType == NoteBlockType.PdfDocument)
+        {
+            return new NoteBlock(Id, NoteBlockType.PdfDocument, [], AttachmentId: AttachmentId, Caption: Caption ?? AttachmentFileName, Ink: InkData ?? InkCanvasData.CreateForPdf());
+        }
+
         if (IsListContainer && Lines.Count > 0)
         {
             Lines[0].SyncRunsIfDirty();
@@ -609,6 +926,44 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
         }
 
         return new NoteBlock(Id, BlockType, Runs, IsChecked: IsChecked, Language: Language);
+    }
+
+    public void UpdateInkData(InkCanvasData data)
+    {
+        if (ReferenceEquals(InkData, data))
+        {
+            return;
+        }
+
+        InkData = data;
+        if (!_suppressNotifications)
+        {
+            ContentChanged?.Invoke();
+        }
+    }
+
+    public async Task<PdfPageRenderResult?> RenderPdfPageAsync(
+        int pageIndex,
+        int targetWidthPixels,
+        CancellationToken ct = default)
+    {
+        if (_pdfRenderer is null || string.IsNullOrWhiteSpace(AttachmentLocalPath) || !File.Exists(AttachmentLocalPath))
+        {
+            return null;
+        }
+
+        return await _pdfRenderer.RenderPageAsync(AttachmentLocalPath, pageIndex, targetWidthPixels, ct).ConfigureAwait(false);
+    }
+
+    public void ConvertToPdfDocumentBlock()
+    {
+        if (BlockType != NoteBlockType.Attachment || !AttachmentId.HasValue)
+        {
+            return;
+        }
+
+        InkData ??= InkCanvasData.CreateForPdf();
+        BlockType = NoteBlockType.PdfDocument;
     }
 
     private void ExpandMultilineTextIntoLinesIfNeeded()
@@ -689,6 +1044,8 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
             return false;
         }
 
+        BeforeMutating?.Invoke();
+
         _suppressShortcuts = true;
         _suppressNotifications = true;
         _syncingLineZero = true;
@@ -697,6 +1054,7 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
             BlockType = targetType;
             IsChecked = checkedState;
             RawMarkupText = remainingText;
+            SyncEditableFromRawInternal(remainingText);
             Runs = targetType == NoteBlockType.Divider
                 ? []
                 : InlineMarkupParser.Parse(remainingText);
@@ -808,7 +1166,11 @@ public sealed partial class NoteBlockViewModel : ViewModelBase, IDisposable
             ("code ", NoteBlockType.Code, false),
             ("codigo ", NoteBlockType.Code, false),
             ("hr ", NoteBlockType.Divider, false),
-            ("div ", NoteBlockType.Divider, false)
+            ("div ", NoteBlockType.Divider, false),
+            ("draw ", NoteBlockType.InkCanvas, false),
+            ("lousa ", NoteBlockType.InkCanvas, false),
+            ("caneta ", NoteBlockType.InkCanvas, false),
+            ("desenho ", NoteBlockType.InkCanvas, false)
         ];
 
         foreach ((string prefix, NoteBlockType type, bool isChecked) in backslashAliases)

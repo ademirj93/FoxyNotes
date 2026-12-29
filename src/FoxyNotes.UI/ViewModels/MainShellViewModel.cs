@@ -14,6 +14,8 @@ namespace FoxyNotes.UI.ViewModels;
 
 public sealed record NotebookFilterOption(Guid? NotebookId, string DisplayName);
 
+public sealed record SettingsViewSlot(SettingsViewModel Settings);
+
 public sealed partial class MainShellViewModel : ViewModelBase
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -25,12 +27,15 @@ public sealed partial class MainShellViewModel : ViewModelBase
 
     private readonly List<TagSummaryDto> _allTagsCache = [];
     private readonly HashSet<Guid> _selectedFilterTagIds = [];
+    private readonly CancellationTokenSource _shutdownCts = new();
 
+    private SettingsViewSlot? _settingsSlot;
     private CancellationTokenSource? _autoSaveCts;
     private CancellationTokenSource? _searchCts;
     private DateTimeOffset? _lastObservedSyncAt;
     private bool _hasUnsavedChanges;
     private bool _isInitialized;
+    private volatile bool _isShuttingDown;
     private bool _isSyncingNoteNotebookCombo;
     private bool _isUpdatingFilters;
 
@@ -144,6 +149,7 @@ public sealed partial class MainShellViewModel : ViewModelBase
     public bool IsFavoritesSectionActive => !IsSettingsOpen && ActiveSection == NoteSectionFilter.Favorites;
     public bool IsRecentSectionActive => !IsSettingsOpen && ActiveSection == NoteSectionFilter.Recent;
     public bool IsArchivedSectionActive => !IsSettingsOpen && ActiveSection == NoteSectionFilter.Archived;
+    public SettingsViewSlot? SettingsSlot => IsSettingsOpen ? (_settingsSlot ??= new SettingsViewSlot(Settings)) : null;
 
     public bool IsUpdatedAny => FilterUpdatedPreset == DateFilterPreset.Any;
     public bool IsUpdatedToday => FilterUpdatedPreset == DateFilterPreset.Today;
@@ -242,7 +248,11 @@ public sealed partial class MainShellViewModel : ViewModelBase
         NotifyFilterSummaryProperties();
     }
 
-    partial void OnIsSettingsOpenChanged(bool value) => NotifySectionProperties();
+    partial void OnIsSettingsOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(SettingsSlot));
+        NotifySectionProperties();
+    }
 
     partial void OnPendingDeleteTagChanged(TagNavItemViewModel? value) =>
         OnPropertyChanged(nameof(HasPendingDeleteTag));
@@ -361,38 +371,48 @@ public sealed partial class MainShellViewModel : ViewModelBase
     {
         try
         {
+            using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _shutdownCts.Token);
+            CancellationToken initCt = linkedCts.Token;
+
             await using (AsyncServiceScope scope = _scopeFactory.CreateAsyncScope())
             {
                 IAppInitializer initializer = scope.ServiceProvider.GetRequiredService<IAppInitializer>();
-                await initializer.InitializeAsync(ct);
+                await initializer.InitializeAsync(initCt);
 
                 ISettingsService settingsService = scope.ServiceProvider.GetRequiredService<ISettingsService>();
-                AppThemeMode theme = await settingsService.GetThemeModeAsync(ct);
+                AppThemeMode theme = await settingsService.GetThemeModeAsync(initCt);
                 _themeManager.ApplyTheme(theme);
 
-                ViewMode = await settingsService.GetNotesViewModeAsync(ct);
-                IsSidebarCollapsed = await settingsService.GetSidebarCollapsedAsync(ct);
+                ViewMode = await settingsService.GetNotesViewModeAsync(initCt);
+                IsSidebarCollapsed = await settingsService.GetSidebarCollapsedAsync(initCt);
             }
 
-            await RefreshCloudIndicatorAsync(ct);
-            await RefreshSidebarAndCountsAsync(ct);
-            await LoadNotesAsync(ct);
+            await RefreshSidebarAndCountsAsync(initCt);
+            await LoadNotesAsync(initCt);
 
             if (Notes.Count > 0)
             {
-                await SelectNoteByIdAsync(Notes[0].Id, ct);
+                await SelectNoteByIdAsync(Notes[0].Id, initCt);
             }
+
+            await RefreshCloudIndicatorAsync(initCt);
 
             _isInitialized = true;
 
-            if (_syncService is not null)
+            if (_syncService is not null && !_isShuttingDown)
             {
                 _syncService.StartBackgroundLoop();
-                _ = RunStartupSyncIfEnabledAsync();
+                _ = RunStartupSyncIfEnabledAsync(_shutdownCts.Token);
             }
 
-            _ = CheckUpdatesOnStartupIfEnabledAsync();
-            _ = SchedulePostStartupMemoryTrimAsync();
+            if (!_isShuttingDown)
+            {
+                _ = CheckUpdatesOnStartupIfEnabledAsync(_shutdownCts.Token);
+                _ = SchedulePostStartupMemoryTrimAsync(_shutdownCts.Token);
+            }
+        }
+        catch (OperationCanceledException) when (_isShuttingDown)
+        {
         }
         catch (Exception ex)
         {
@@ -401,14 +421,17 @@ public sealed partial class MainShellViewModel : ViewModelBase
         }
     }
 
-    private static async Task SchedulePostStartupMemoryTrimAsync()
+    private static async Task SchedulePostStartupMemoryTrimAsync(CancellationToken ct)
     {
         try
         {
-            await Task.Delay(750).ConfigureAwait(false);
+            await Task.Delay(1200, ct).ConfigureAwait(false);
             System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
                 System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
             GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: true);
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch
         {
@@ -426,7 +449,25 @@ public sealed partial class MainShellViewModel : ViewModelBase
 
     public async Task ShutdownAsync()
     {
-        await FlushPendingSaveAsync();
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        _isShuttingDown = true;
+        _shutdownCts.Cancel();
+        _searchCts?.Cancel();
+        _autoSaveCts?.Cancel();
+
+        try
+        {
+            await FlushPendingSaveAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Flush on shutdown encountered an error.");
+        }
+
         if (_syncService is not null)
         {
             _syncService.StatusChanged -= OnSyncStatusChanged;
@@ -579,7 +620,18 @@ public sealed partial class MainShellViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task CreateNewNoteAsync()
+    private Task CreateNewNoteAsync() =>
+        CreateNoteCoreAsync(NoteDocument.Empty(), iconKey: null, IconType.Emoji, focusTextEditor: true);
+
+    [RelayCommand]
+    private Task CreateNewWhiteboardNoteAsync() =>
+        CreateNoteCoreAsync(NoteDocument.Whiteboard(), iconKey: "pen", IconType.BootstrapIcon, focusTextEditor: false);
+
+    private async Task CreateNoteCoreAsync(
+        NoteDocument document,
+        string? iconKey,
+        IconType iconType,
+        bool focusTextEditor)
     {
         await FlushPendingSaveAsync();
         IsSettingsOpen = false;
@@ -598,12 +650,20 @@ public sealed partial class MainShellViewModel : ViewModelBase
 
         await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
         INoteService noteService = scope.ServiceProvider.GetRequiredService<INoteService>();
-        NoteDetailDto created = await noteService.CreateNoteAsync(targetNotebookId, string.Empty, NoteDocument.Empty());
+        NoteDetailDto created = await noteService.CreateNoteAsync(
+            targetNotebookId,
+            string.Empty,
+            document,
+            iconKey: iconKey,
+            iconType: iconType);
 
         await RefreshSidebarAndCountsAsync();
         await LoadNotesAsync();
         await SelectNoteByIdAsync(created.Id);
-        Editor.FocusFirstEditableBlock();
+        if (focusTextEditor)
+        {
+            Editor.FocusFirstEditableBlock();
+        }
         NotifyLocalChangeForSync();
     }
 
@@ -1797,10 +1857,12 @@ public sealed partial class MainShellViewModel : ViewModelBase
         }
     }
 
-    private async Task CheckUpdatesOnStartupIfEnabledAsync()
+    private async Task CheckUpdatesOnStartupIfEnabledAsync(CancellationToken ct)
     {
         try
         {
+            await Task.Delay(900, ct).ConfigureAwait(false);
+
             await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
             IUpdateService? updateService = scope.ServiceProvider.GetService<IUpdateService>();
             if (updateService is null)
@@ -1808,19 +1870,19 @@ public sealed partial class MainShellViewModel : ViewModelBase
                 return;
             }
 
-            if (!await updateService.GetAutoCheckEnabledAsync())
+            if (!await updateService.GetAutoCheckEnabledAsync(ct).ConfigureAwait(false))
             {
                 return;
             }
 
-            string? url = await updateService.GetManifestUrlAsync();
+            string? url = await updateService.GetManifestUrlAsync(ct).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(url))
             {
                 return;
             }
 
-            UpdateCheckResultDto check = await updateService.CheckForUpdatesAsync();
-            if (check.IsUpdateAvailable && check.AvailableUpdate is not null)
+            UpdateCheckResultDto check = await updateService.CheckForUpdatesAsync(ct).ConfigureAwait(false);
+            if (!ct.IsCancellationRequested && check.IsUpdateAvailable && check.AvailableUpdate is not null)
             {
                 await _dispatcher.InvokeAsync(() =>
                 {
@@ -1830,16 +1892,24 @@ public sealed partial class MainShellViewModel : ViewModelBase
                 });
             }
         }
+        catch (OperationCanceledException)
+        {
+        }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Startup update check did not complete.");
         }
     }
 
-    private void NotifyLocalChangeForSync() =>
-        _syncService?.RequestBackgroundSyncDebounced();
+    private void NotifyLocalChangeForSync()
+    {
+        if (!_isShuttingDown)
+        {
+            _syncService?.RequestBackgroundSyncDebounced();
+        }
+    }
 
-    private async Task RunStartupSyncIfEnabledAsync()
+    private async Task RunStartupSyncIfEnabledAsync(CancellationToken ct)
     {
         if (_syncService is null)
         {
@@ -1848,15 +1918,21 @@ public sealed partial class MainShellViewModel : ViewModelBase
 
         try
         {
-            SyncStatusSnapshotDto status = await _syncService.GetStatusAsync();
+            await Task.Delay(350, ct).ConfigureAwait(false);
+
+            SyncStatusSnapshotDto status = await _syncService.GetStatusAsync(ct).ConfigureAwait(false);
             if (status.ActiveProvider != CloudProviderKind.None && status.IsAutoSyncEnabled)
             {
-                SyncExecutionResultDto result = await _syncService.SynchronizeNowAsync();
-                if (result.DownloadedNotes > 0 || result.DownloadedNotebooks > 0 || result.DownloadedAttachments > 0)
+                SyncExecutionResultDto result = await _syncService.SynchronizeNowAsync(ct).ConfigureAwait(false);
+                if (!ct.IsCancellationRequested &&
+                    (result.DownloadedNotes > 0 || result.DownloadedNotebooks > 0 || result.DownloadedAttachments > 0))
                 {
                     await _dispatcher.InvokeAsync(ReloadAfterImportAsync);
                 }
             }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {

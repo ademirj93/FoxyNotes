@@ -12,7 +12,13 @@ public interface INoteService
     Task<IReadOnlyList<NoteSummaryDto>> GetNotesAsync(NoteFilterCriteria criteria, CancellationToken ct = default);
     Task<NoteDetailDto?> GetNoteByIdAsync(Guid noteId, CancellationToken ct = default);
     Task<NoteSectionCountsDto> GetSectionCountsAsync(CancellationToken ct = default);
-    Task<NoteDetailDto> CreateNoteAsync(Guid? notebookId, string? title, NoteDocument? document = null, CancellationToken ct = default);
+    Task<NoteDetailDto> CreateNoteAsync(
+        Guid? notebookId,
+        string? title,
+        NoteDocument? document = null,
+        CancellationToken ct = default,
+        string? iconKey = null,
+        IconType iconType = IconType.Emoji);
     Task<NoteDetailDto> DuplicateNoteAsync(Guid noteId, Guid? targetNotebookId = null, CancellationToken ct = default);
     Task<NoteDetailDto> UpdateNoteContentAsync(Guid noteId, string? title, NoteDocument document, CancellationToken ct = default);
     Task<NoteDetailDto> SetFavoriteAsync(Guid noteId, bool isFavorite, CancellationToken ct = default);
@@ -62,7 +68,9 @@ public sealed class NoteService : INoteService
         Guid? notebookId,
         string? title,
         NoteDocument? document = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? iconKey = null,
+        IconType iconType = IconType.Emoji)
     {
         Notebook? targetNotebook = notebookId.HasValue
             ? await _notebookRepository.GetByIdAsync(notebookId.Value, ct).ConfigureAwait(false)
@@ -73,7 +81,7 @@ public sealed class NoteService : INoteService
             throw new DomainException("No target notebook is available to create the note.");
         }
 
-        var note = Note.Create(targetNotebook.Id, title, document, _clock.UtcNow);
+        var note = Note.Create(targetNotebook.Id, title, document, _clock.UtcNow, iconKey, iconType);
         await _noteRepository.AddAsync(note, ct).ConfigureAwait(false);
         await _noteRepository.SaveChangesAsync(ct).ConfigureAwait(false);
 

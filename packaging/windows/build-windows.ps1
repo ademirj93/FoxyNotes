@@ -1,7 +1,7 @@
 param(
     [ValidateSet("win-x64", "win-arm64")]
     [string]$RuntimeIdentifier = "win-x64",
-    [string]$Version = "1.0.2",
+    [string]$Version = "1.0.3.4",
     [string]$Configuration = "Release",
     [string]$BaseUpdateUrl = "https://github.com/ademirj93/FoxyNotes/releases/latest/download",
     [string]$UpdateManifestUrl = "",
@@ -40,6 +40,8 @@ if (-not $SkipRestore) {
     if ($LASTEXITCODE -ne 0) { throw "Falha no restore para $RuntimeIdentifier." }
 }
 
+$FourPartVersion = if ($Version -match '^\d+\.\d+\.\d+\.\d+$') { $Version } else { "$Version.0" }
+
 $PublishArgs = @(
     "publish", $DesktopProject,
     "-c", $Configuration,
@@ -49,8 +51,8 @@ $PublishArgs = @(
     "--disable-build-servers",
     "--self-contained", "true",
     "-p:Version=$Version",
-    "-p:AssemblyVersion=$Version.0",
-    "-p:FileVersion=$Version.0",
+    "-p:AssemblyVersion=$FourPartVersion",
+    "-p:FileVersion=$FourPartVersion",
     "-p:InformationalVersion=$Version",
     "-p:PublishReadyToRun=false",
     "-o", $PublishDir

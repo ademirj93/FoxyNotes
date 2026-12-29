@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:FoxyNotes.UI.Controls"
+             xmlns:vm="using:FoxyNotes.UI.ViewModels"
+             x:Class="FoxyNotes.UI.Controls.InkCanvasBlockControl"
+             x:DataType="vm:NoteBlockViewModel">
+
+  <Border Background="{DynamicResource CardBackgroundBrush}"
+          BorderBrush="{DynamicResource BorderSubtleBrush}"
+          BorderThickness="1"
+          CornerRadius="12"
+          ClipToBounds="True"
+          Margin="0,6">
+    <Grid RowDefinitions="Auto,Auto,*">
+      <!-- Cabeçalho estilo OneNote: Título opcional + Papel + Altura -->
+      <Border Grid.Row="0"
+              Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="10,7">
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,12,2" VerticalAlignment="Center">
+            <controls:IconGlyphControl IconKey="pen" IconType="BootstrapIcon" GlyphSize="14" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="Quadro à Mão" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,2">
+            <Button x:Name="PaperRuledBtn" Content="Pautado" FontSize="11" Padding="7,3" CornerRadius="6" Click="OnPaperRuledClick" />
+            <Button x:Name="PaperGridBtn" Content="Grade" FontSize="11" Padding="7,3" CornerRadius="6" Click="OnPaperGridClick" />
+            <Button x:Name="PaperDottedBtn" Content="Pontilhado" FontSize="11" Padding="7,3" CornerRadius="6" Click="OnPaperDottedClick" />
+            <Button x:Name="PaperBlankBtn" Content="Liso" FontSize="11" Padding="7,3" CornerRadius="6" Click="OnPaperBlankClick" />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,8,2">
+            <Button Content="- Altura" FontSize="11" Padding="7,3" CornerRadius="6" ToolTip.Tip="Reduzir altura da folha" Click="OnShrinkHeightClick" />
+            <Button Content="+ Altura" FontSize="11" Padding="7,3" CornerRadius="6" ToolTip.Tip="Expandir folha para continuar escrevendo" Click="OnExpandHeightClick" />
+          </StackPanel>
+
+          <Button Content="Remover"
+                  Foreground="{DynamicResource DangerBrush}"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  FontSize="11"
+                  Padding="7,3"
+                  Margin="0,0,0,2"
+                  Command="{Binding DeleteBlockCommand}"
+                  CommandParameter="{Binding}" />
+        </WrapPanel>
+      </Border>
+
+      <!-- Barra de Ferramentas de Caneta / Cores / Palma -->
+      <controls:InkToolbarControl x:Name="InkToolbar" Grid.Row="1" />
+
+      <!-- Lousa de Tinta Vetorial -->
+      <Border Grid.Row="2" Padding="8" Background="{DynamicResource SurfaceSubtleBrush}">
+        <Border x:Name="CanvasViewportBorder"
+                CornerRadius="8"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                ClipToBounds="True"
+                SizeChanged="OnCanvasViewportSizeChanged">
+          <controls:InkSurfaceControl x:Name="InkSurface"
+                                      NormalizedCoordinates="False"
+                                      DrawPaperBackground="True"
+                                      Height="400"
+                                      HorizontalAlignment="Stretch" />
+        </Border>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

@@ -29,7 +29,8 @@ public readonly record struct SemanticVersion(
     int Major,
     int Minor,
     int Patch,
-    string? PreRelease = null) : IComparable<SemanticVersion>
+    string? PreRelease = null,
+    int Revision = 0) : IComparable<SemanticVersion>
 {
     public static SemanticVersion Parse(string value)
     {
@@ -88,7 +89,13 @@ public readonly record struct SemanticVersion(
             return false;
         }
 
-        result = new SemanticVersion(major, minor, patch, preRelease);
+        int revision = 0;
+        if (parts.Length >= 4 && (!int.TryParse(parts[3], out revision) || revision < 0))
+        {
+            return false;
+        }
+
+        result = new SemanticVersion(major, minor, patch, preRelease, revision);
         return true;
     }
 
@@ -101,6 +108,9 @@ public readonly record struct SemanticVersion(
         if (c != 0) return c;
 
         c = Patch.CompareTo(other.Patch);
+        if (c != 0) return c;
+
+        c = Revision.CompareTo(other.Revision);
         if (c != 0) return c;
 
         bool thisIsStable = string.IsNullOrEmpty(PreRelease);
@@ -138,10 +148,16 @@ public readonly record struct SemanticVersion(
         return aParts.Length.CompareTo(bParts.Length);
     }
 
-    public override string ToString() =>
-        string.IsNullOrEmpty(PreRelease)
-            ? $"{Major}.{Minor}.{Patch}"
-            : $"{Major}.{Minor}.{Patch}-{PreRelease}";
+    public override string ToString()
+    {
+        string core = Revision > 0
+            ? $"{Major}.{Minor}.{Patch}.{Revision}"
+            : $"{Major}.{Minor}.{Patch}";
+
+        return string.IsNullOrEmpty(PreRelease)
+            ? core
+            : $"{core}-{PreRelease}";
+    }
 }
 
 public sealed record UpdatePackageAsset(

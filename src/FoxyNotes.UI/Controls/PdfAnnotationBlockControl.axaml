@@ -1,0 +1,128 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:FoxyNotes.UI.Controls"
+             xmlns:vm="using:FoxyNotes.UI.ViewModels"
+             xmlns:conv="using:FoxyNotes.UI.Converters"
+             x:Class="FoxyNotes.UI.Controls.PdfAnnotationBlockControl"
+             x:DataType="vm:NoteBlockViewModel">
+
+  <Border Background="{DynamicResource CardBackgroundBrush}"
+          BorderBrush="{DynamicResource BorderSubtleBrush}"
+          BorderThickness="1"
+          CornerRadius="12"
+          ClipToBounds="True"
+          Margin="0,6">
+    <Grid RowDefinitions="Auto,Auto,*">
+      <!-- Cabeçalho do PDF + Paginação + Zoom -->
+      <Border Grid.Row="0"
+              Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="12,8">
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,14,3" VerticalAlignment="Center">
+            <Border Width="28" Height="28" CornerRadius="7" Background="{DynamicResource AccentSoftBrush}">
+              <controls:IconGlyphControl IconKey="file-earmark-richtext" IconType="BootstrapIcon" GlyphSize="15" Foreground="{DynamicResource AccentPrimaryBrush}" />
+            </Border>
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+              <TextBlock Text="{Binding AttachmentFileName}"
+                         FontSize="12.5"
+                         FontWeight="SemiBold"
+                         MaxWidth="240"
+                         TextTrimming="CharacterEllipsis"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="{Binding AttachmentSizeBytes, Converter={x:Static conv:ByteSizeFormatConverter.Instance}}"
+                         FontSize="10.5"
+                         Foreground="{DynamicResource TextMutedBrush}" />
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Paginação -->
+          <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,12,3" VerticalAlignment="Center">
+            <Button x:Name="PrevPageBtn" Padding="7,4" CornerRadius="6" ToolTip.Tip="Página anterior" Click="OnPrevPageClick">
+              <controls:IconGlyphControl IconKey="chevron-left" IconType="BootstrapIcon" GlyphSize="12" />
+            </Button>
+            <Border Background="{DynamicResource SurfaceSubtleBrush}" CornerRadius="6" Padding="9,4" VerticalAlignment="Center">
+              <TextBlock x:Name="PageCounterText" Text="Pág. 1 / 1" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Border>
+            <Button x:Name="NextPageBtn" Padding="7,4" CornerRadius="6" ToolTip.Tip="Próxima página" Click="OnNextPageClick">
+              <controls:IconGlyphControl IconKey="chevron-right" IconType="BootstrapIcon" GlyphSize="12" />
+            </Button>
+          </StackPanel>
+
+          <!-- Zoom -->
+          <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,12,3" VerticalAlignment="Center">
+            <Button Content="−" FontSize="12" FontWeight="Bold" Padding="8,3" CornerRadius="6" ToolTip.Tip="Reduzir zoom" Click="OnZoomOutClick" />
+            <Button x:Name="ZoomResetBtn" Content="100%" FontSize="11" Padding="8,4" CornerRadius="6" ToolTip.Tip="Restaurar zoom 100%" Click="OnZoomResetClick" />
+            <Button Content="+" FontSize="12" FontWeight="Bold" Padding="8,3" CornerRadius="6" ToolTip.Tip="Ampliar zoom para escrita fina" Click="OnZoomInClick" />
+          </StackPanel>
+
+          <!-- Ações do PDF -->
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,3" VerticalAlignment="Center">
+            <Button Content="Abrir PDF"
+                    FontSize="11.5"
+                    Padding="9,4"
+                    CornerRadius="6"
+                    Command="{Binding OpenAttachmentCommand}"
+                    CommandParameter="{Binding}" />
+            <Button Content="Remover"
+                    FontSize="11.5"
+                    Padding="9,4"
+                    CornerRadius="6"
+                    Foreground="{DynamicResource DangerBrush}"
+                    Command="{Binding RemoveAttachmentBlockCommand}"
+                    CommandParameter="{Binding}" />
+          </StackPanel>
+        </WrapPanel>
+      </Border>
+
+      <!-- Barra de Caneta / Marca-Texto / Rejeição de Palma -->
+      <controls:InkToolbarControl x:Name="InkToolbar" Grid.Row="1" />
+
+      <!-- Área da Página Renderizada + Camada Vetorial de Anotações -->
+      <ScrollViewer x:Name="PdfViewportScroll"
+                    Grid.Row="2"
+                    MaxHeight="680"
+                    Background="{DynamicResource SurfaceSubtleBrush}"
+                    HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollBarVisibility="Auto"
+                    Padding="12"
+                    SizeChanged="OnViewportSizeChanged">
+        <Panel HorizontalAlignment="Center" VerticalAlignment="Top">
+          <Border x:Name="PageContainerBorder"
+                  Background="White"
+                  CornerRadius="6"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="1"
+                  BoxShadow="0 2 10 0 #18000000"
+                  ClipToBounds="True">
+            <Panel>
+              <Image x:Name="PdfPageImage" Stretch="Fill" IsHitTestVisible="False" />
+
+              <!-- Camada transparente de anotações normalizadas (0..1) por página -->
+              <controls:InkSurfaceControl x:Name="PdfInkSurface"
+                                          NormalizedCoordinates="True"
+                                          DrawPaperBackground="False"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Stretch" />
+
+              <Border x:Name="PdfStatusOverlay"
+                      Background="#CC0F172A"
+                      Padding="16,10"
+                      CornerRadius="8"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      IsVisible="False">
+                <TextBlock x:Name="PdfStatusText"
+                           Text="Renderizando página do PDF..."
+                           Foreground="White"
+                           FontSize="12"
+                           TextWrapping="Wrap" />
+              </Border>
+            </Panel>
+          </Border>
+        </Panel>
+      </ScrollViewer>
+    </Grid>
+  </Border>
+</UserControl>

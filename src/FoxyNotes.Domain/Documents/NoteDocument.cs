@@ -7,9 +7,16 @@ using System.Text.Json.Serialization;
 
 namespace FoxyNotes.Domain.Documents;
 
+public enum NoteDocumentKind
+{
+    Standard = 0,
+    DigitalNotebook = 1
+}
+
 public sealed record NoteDocument(
     int SchemaVersion,
-    IReadOnlyList<NoteBlock> Blocks)
+    IReadOnlyList<NoteBlock> Blocks,
+    NoteDocumentKind Kind = NoteDocumentKind.Standard)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -30,6 +37,9 @@ public sealed record NoteDocument(
 
     public static NoteDocument Empty() =>
         new(CurrentSchemaVersion, [NoteBlock.Paragraph()]);
+
+    public static NoteDocument Whiteboard(CanvasPaperStyle paperStyle = CanvasPaperStyle.Ruled) =>
+        new(CurrentSchemaVersion, [NoteBlock.InkCanvas(InkCanvasData.CreateWhiteboardCanvas(paperStyle))], NoteDocumentKind.DigitalNotebook);
 
     public static NoteDocument FromPlainText(string? text, NoteDocument? previous = null)
     {
@@ -85,6 +95,18 @@ public sealed record NoteDocument(
         while (plain.Contains("  ", StringComparison.Ordinal))
         {
             plain = plain.Replace("  ", " ", StringComparison.Ordinal);
+        }
+
+        if (string.IsNullOrEmpty(plain) &&
+            (Kind == NoteDocumentKind.DigitalNotebook || Blocks.Any(b => b.Type == NoteBlockType.InkCanvas)))
+        {
+            int strokeCount = Blocks
+                .Where(b => b.Type == NoteBlockType.InkCanvas)
+                .Sum(b => b.Ink?.Strokes.Count ?? 0);
+            string label = Kind == NoteDocumentKind.DigitalNotebook ? "Caderno digital" : "Lousa à mão livre";
+            return strokeCount > 0
+                ? $"{label} ({strokeCount} traço(s))"
+                : label;
         }
 
         if (plain.Length <= maxLength)
@@ -164,6 +186,11 @@ public sealed record NoteDocument(
             writer.WriteNumber("v", SchemaVersion);
         }
 
+        if (Kind != NoteDocumentKind.Standard)
+        {
+            writer.WriteNumber("kd", (int)Kind);
+        }
+
         writer.WriteStartArray("b");
         for (int i = 0; i < Blocks.Count; i++)
         {
@@ -181,6 +208,7 @@ public sealed record NoteDocument(
             block.Language is null &&
             !block.AttachmentId.HasValue &&
             block.Caption is null &&
+            block.Ink is null &&
             (block.ExtraItems is null || block.ExtraItems.Count == 0) &&
             (block.Runs.Count == 0 || (block.Runs.Count == 1 && IsPlainRun(block.Runs[0]))))
         {
@@ -241,6 +269,11 @@ public sealed record NoteDocument(
             writer.WriteEndArray();
         }
 
+        if (block.Ink is { } ink)
+        {
+            WriteCompactInk(writer, ink, normalizePrecision: block.Type == NoteBlockType.PdfDocument);
+        }
+
         writer.WriteEndObject();
     }
 
@@ -289,6 +322,11 @@ public sealed record NoteDocument(
             writer.WriteString("l", run.LinkUrl);
         }
 
+        if (run.HighlightColor is not null)
+        {
+            writer.WriteString("h", run.HighlightColor);
+        }
+
         writer.WriteEndObject();
     }
 
@@ -298,9 +336,15 @@ public sealed record NoteDocument(
             ? parsedVersion
             : CurrentSchemaVersion;
 
+        NoteDocumentKind kind = root.TryGetProperty("kd", out JsonElement kdProp) &&
+                                kdProp.TryGetInt32(out int kdInt) &&
+                                Enum.IsDefined(typeof(NoteDocumentKind), kdInt)
+            ? (NoteDocumentKind)kdInt
+            : NoteDocumentKind.Standard;
+
         if (!root.TryGetProperty("b", out JsonElement bProp) || bProp.ValueKind != JsonValueKind.Array)
         {
-            return Empty();
+            return kind == NoteDocumentKind.DigitalNotebook ? Whiteboard() : Empty();
         }
 
         var blocks = new List<NoteBlock>(bProp.GetArrayLength());
@@ -310,7 +354,12 @@ public sealed record NoteDocument(
             blocks.Add(ParseCompactBlock(elem, index++));
         }
 
-        return blocks.Count == 0 ? Empty() : new NoteDocument(schemaVersion, blocks);
+        if (blocks.Count == 0)
+        {
+            return kind == NoteDocumentKind.DigitalNotebook ? Whiteboard() : Empty();
+        }
+
+        return new NoteDocument(schemaVersion, blocks, kind);
     }
 
     private static NoteBlock ParseCompactBlock(JsonElement elem, int index)
@@ -373,7 +422,9 @@ public sealed record NoteDocument(
             }
         }
 
-        return new NoteBlock(blockId, type, runs, isChecked, language, attachmentId, caption, extraItems);
+        InkCanvasData? ink = ParseCompactInk(elem);
+
+        return new NoteBlock(blockId, type, runs, isChecked, language, attachmentId, caption, extraItems, ink);
     }
 
     private static IReadOnlyList<TextRun> ParseCompactRuns(JsonElement elem, NoteBlockType type)
@@ -393,7 +444,7 @@ public sealed record NoteDocument(
             return runList;
         }
 
-        return type is NoteBlockType.Divider or NoteBlockType.Image or NoteBlockType.Attachment
+        return type is NoteBlockType.Divider or NoteBlockType.Image or NoteBlockType.Attachment or NoteBlockType.InkCanvas or NoteBlockType.PdfDocument
             ? []
             : [new TextRun(string.Empty)];
     }
@@ -422,6 +473,10 @@ public sealed record NoteDocument(
             ? rl.GetString()
             : null;
 
+        string? highlightColor = runEl.TryGetProperty("h", out JsonElement rh) && rh.ValueKind == JsonValueKind.String
+            ? TextHighlightPalette.NormalizeColor(rh.GetString())
+            : null;
+
         return new TextRun(
             text,
             IsBold: (flags & 1) != 0,
@@ -429,7 +484,8 @@ public sealed record NoteDocument(
             IsUnderline: (flags & 4) != 0,
             IsStrikethrough: (flags & 8) != 0,
             IsCode: (flags & 16) != 0,
-            LinkUrl: linkUrl);
+            LinkUrl: linkUrl,
+            HighlightColor: highlightColor);
     }
 
     private static bool IsPlainRun(TextRun run) =>
@@ -438,7 +494,8 @@ public sealed record NoteDocument(
         !run.IsUnderline &&
         !run.IsStrikethrough &&
         !run.IsCode &&
-        run.LinkUrl is null;
+        run.LinkUrl is null &&
+        run.HighlightColor is null;
 
     private static int EncodeRunFlags(TextRun run)
     {
@@ -449,6 +506,190 @@ public sealed record NoteDocument(
         if (run.IsStrikethrough) flags |= 8;
         if (run.IsCode) flags |= 16;
         return flags;
+    }
+
+    private static void WriteCompactInk(Utf8JsonWriter writer, InkCanvasData ink, bool normalizePrecision)
+    {
+        writer.WriteStartObject("k");
+        if (ink.PaperStyle != CanvasPaperStyle.Blank)
+        {
+            writer.WriteNumber("ps", (int)ink.PaperStyle);
+        }
+
+        writer.WriteNumber("cw", Math.Round(ink.CanvasWidth, 2));
+        writer.WriteNumber("ch", Math.Round(ink.CanvasHeight, 2));
+
+        if (ink.Strokes.Count > 0)
+        {
+            int decimals = normalizePrecision ? 5 : 2;
+            writer.WriteStartArray("st");
+            foreach (InkStroke stroke in ink.Strokes)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("i", EncodeCompactGuid(stroke.Id));
+                if (stroke.Tool != InkToolKind.Pen)
+                {
+                    writer.WriteNumber("tl", (int)stroke.Tool);
+                }
+
+                writer.WriteString("cl", stroke.ColorHex);
+                writer.WriteNumber("bw", MathF.Round(stroke.BaseWidth, 2));
+                if (MathF.Abs(stroke.Opacity - 1.0f) > 0.001f)
+                {
+                    writer.WriteNumber("op", MathF.Round(stroke.Opacity, 3));
+                }
+
+                if (stroke.PageIndex != 0)
+                {
+                    writer.WriteNumber("pg", stroke.PageIndex);
+                }
+
+                writer.WriteStartArray("pts");
+                foreach (InkPoint pt in stroke.Points)
+                {
+                    writer.WriteNumberValue(MathF.Round(pt.X, decimals));
+                    writer.WriteNumberValue(MathF.Round(pt.Y, decimals));
+                    writer.WriteNumberValue(MathF.Round(pt.Pressure, 3));
+                }
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+
+        if (ink.TextBoxes is { Count: > 0 } textBoxes)
+        {
+            writer.WriteStartArray("tb");
+            foreach (InkTextBox box in textBoxes)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("i", EncodeCompactGuid(box.Id));
+                writer.WriteNumber("x", Math.Round(box.X, 1));
+                writer.WriteNumber("y", Math.Round(box.Y, 1));
+                writer.WriteNumber("w", Math.Round(box.Width, 1));
+                if (!string.IsNullOrEmpty(box.Text))
+                {
+                    writer.WriteString("tx", box.Text);
+                }
+
+                if (Math.Abs(box.FontSize - 16.0) > 0.05)
+                {
+                    writer.WriteNumber("fs", Math.Round(box.FontSize, 1));
+                }
+
+                if (!string.Equals(box.ColorHex, "#1E293B", StringComparison.OrdinalIgnoreCase))
+                {
+                    writer.WriteString("cl", box.ColorHex);
+                }
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static InkCanvasData? ParseCompactInk(JsonElement blockElem)
+    {
+        if (!blockElem.TryGetProperty("k", out JsonElement kProp) || kProp.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        CanvasPaperStyle paperStyle = kProp.TryGetProperty("ps", out JsonElement psProp) &&
+                                      psProp.TryGetInt32(out int psInt) &&
+                                      Enum.IsDefined(typeof(CanvasPaperStyle), psInt)
+            ? (CanvasPaperStyle)psInt
+            : CanvasPaperStyle.Blank;
+
+        double canvasWidth = kProp.TryGetProperty("cw", out JsonElement cwProp) && cwProp.TryGetDouble(out double cw) && cw > 0
+            ? cw
+            : InkCanvasData.DefaultCanvasWidth;
+        double canvasHeight = kProp.TryGetProperty("ch", out JsonElement chProp) && chProp.TryGetDouble(out double ch) && ch > 0
+            ? ch
+            : InkCanvasData.DefaultCanvasHeight;
+
+        var strokes = new List<InkStroke>();
+        if (kProp.TryGetProperty("st", out JsonElement stProp) && stProp.ValueKind == JsonValueKind.Array)
+        {
+            int strokeIndex = 0;
+            foreach (JsonElement sEl in stProp.EnumerateArray())
+            {
+                if (sEl.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                Guid id = TryReadCompactGuid(sEl, "i") ?? CreateDeterministicBlockId(50000 + (++strokeIndex));
+                InkToolKind tool = sEl.TryGetProperty("tl", out JsonElement tlProp) &&
+                                   tlProp.TryGetInt32(out int tlInt) &&
+                                   Enum.IsDefined(typeof(InkToolKind), tlInt)
+                    ? (InkToolKind)tlInt
+                    : InkToolKind.Pen;
+                string colorHex = sEl.TryGetProperty("cl", out JsonElement clProp) && clProp.ValueKind == JsonValueKind.String
+                    ? (clProp.GetString() ?? "#1E293B")
+                    : "#1E293B";
+                float baseWidth = sEl.TryGetProperty("bw", out JsonElement bwProp) && bwProp.TryGetSingle(out float bw) && bw > 0
+                    ? bw
+                    : 2.5f;
+                float opacity = sEl.TryGetProperty("op", out JsonElement opProp) && opProp.TryGetSingle(out float op)
+                    ? Math.Clamp(op, 0.05f, 1.0f)
+                    : 1.0f;
+                int pageIndex = sEl.TryGetProperty("pg", out JsonElement pgProp) && pgProp.TryGetInt32(out int pg) && pg >= 0
+                    ? pg
+                    : 0;
+
+                var points = new List<InkPoint>();
+                if (sEl.TryGetProperty("pts", out JsonElement ptsProp) && ptsProp.ValueKind == JsonValueKind.Array)
+                {
+                    using JsonElement.ArrayEnumerator e = ptsProp.EnumerateArray();
+                    while (e.MoveNext())
+                    {
+                        float x = e.Current.TryGetSingle(out float vx) ? vx : 0f;
+                        if (!e.MoveNext()) break;
+                        float y = e.Current.TryGetSingle(out float vy) ? vy : 0f;
+                        if (!e.MoveNext()) break;
+                        float p = e.Current.TryGetSingle(out float vp) ? vp : 0.5f;
+                        points.Add(new InkPoint(x, y, p));
+                    }
+                }
+
+                if (points.Count > 0)
+                {
+                    strokes.Add(new InkStroke(id, tool, colorHex, baseWidth, points, pageIndex, opacity));
+                }
+            }
+        }
+
+        List<InkTextBox>? textBoxes = null;
+        if (kProp.TryGetProperty("tb", out JsonElement tbProp) && tbProp.ValueKind == JsonValueKind.Array)
+        {
+            textBoxes = new List<InkTextBox>(tbProp.GetArrayLength());
+            int boxIdx = 0;
+            foreach (JsonElement bEl in tbProp.EnumerateArray())
+            {
+                if (bEl.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                Guid id = TryReadCompactGuid(bEl, "i") ?? CreateDeterministicBlockId(70000 + (++boxIdx));
+                double x = bEl.TryGetProperty("x", out JsonElement xP) && xP.TryGetDouble(out double xv) ? xv : 40.0;
+                double y = bEl.TryGetProperty("y", out JsonElement yP) && yP.TryGetDouble(out double yv) ? yv : 40.0;
+                double w = bEl.TryGetProperty("w", out JsonElement wP) && wP.TryGetDouble(out double wv) && wv >= 100 ? wv : 260.0;
+                string text = bEl.TryGetProperty("tx", out JsonElement txP) && txP.ValueKind == JsonValueKind.String
+                    ? (txP.GetString() ?? string.Empty)
+                    : string.Empty;
+                double fs = bEl.TryGetProperty("fs", out JsonElement fsP) && fsP.TryGetDouble(out double fsv) && fsv >= 10 ? fsv : 16.0;
+                string cl = bEl.TryGetProperty("cl", out JsonElement clP) && clP.ValueKind == JsonValueKind.String
+                    ? (clP.GetString() ?? "#1E293B")
+                    : "#1E293B";
+
+                textBoxes.Add(new InkTextBox(id, x, y, w, text, fs, cl));
+            }
+        }
+
+        return new InkCanvasData(paperStyle, canvasWidth, canvasHeight, strokes, textBoxes);
     }
 
     private static string EncodeCompactGuid(Guid guid)

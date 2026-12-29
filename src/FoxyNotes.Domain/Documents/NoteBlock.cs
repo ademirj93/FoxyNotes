@@ -17,7 +17,8 @@ public sealed record NoteBlock(
     string? Language = null,
     Guid? AttachmentId = null,
     string? Caption = null,
-    IReadOnlyList<NoteBlockItem>? ExtraItems = null)
+    IReadOnlyList<NoteBlockItem>? ExtraItems = null,
+    InkCanvasData? Ink = null)
 {
     public static NoteBlock Paragraph(string text = "") =>
         new(Guid.CreateVersion7(), NoteBlockType.Paragraph, [new TextRun(text)]);
@@ -53,11 +54,30 @@ public sealed record NoteBlock(
     public static NoteBlock Attachment(Guid attachmentId, string? caption = null) =>
         new(Guid.CreateVersion7(), NoteBlockType.Attachment, [], AttachmentId: attachmentId, Caption: caption);
 
+    public static NoteBlock InkCanvas(InkCanvasData? ink = null, string? caption = null) =>
+        new(Guid.CreateVersion7(), NoteBlockType.InkCanvas, [], Caption: caption, Ink: ink ?? InkCanvasData.CreateDefaultCanvas());
+
+    public static NoteBlock PdfDocument(Guid attachmentId, string? caption = null, InkCanvasData? annotations = null) =>
+        new(Guid.CreateVersion7(), NoteBlockType.PdfDocument, [], AttachmentId: attachmentId, Caption: caption, Ink: annotations ?? InkCanvasData.CreateForPdf());
+
     public string ExtractPlainText()
     {
         if (Type == NoteBlockType.Divider)
         {
             return string.Empty;
+        }
+
+        if (Type == NoteBlockType.InkCanvas && Ink?.TextBoxes is { Count: > 0 } textBoxes)
+        {
+            List<string> boxTexts = textBoxes
+                .Where(tb => !string.IsNullOrWhiteSpace(tb.Text))
+                .Select(tb => tb.Text.Trim())
+                .ToList();
+
+            if (boxTexts.Count > 0)
+            {
+                return string.Join('\n', boxTexts);
+            }
         }
 
         string runsText = Runs.Count == 0

@@ -1,6 +1,7 @@
 using FoxyNotes.Application;
 using FoxyNotes.Application.Abstractions;
 using FoxyNotes.Application.Models;
+using FoxyNotes.Application.Services;
 using FoxyNotes.CloudProviders;
 using FoxyNotes.Domain.Common;
 using FoxyNotes.Domain.Documents;
@@ -223,6 +224,38 @@ public sealed class MainShellViewModelIntegrationTests : IAsyncLifetime
         Assert.True(vm.IsDeleteConfirmVisible);
         await vm.ConfirmDeleteNoteCommand.ExecuteAsync(null);
         Assert.Empty(vm.Notes);
+    }
+
+    [Fact]
+    public async Task LazySettingsSlot_ShutdownFlush_And_SyncDispose_Should_Work_Without_Exceptions()
+    {
+        MainShellViewModel vm = _serviceProvider.GetRequiredService<MainShellViewModel>();
+        await vm.InitializeAsync();
+
+        // SettingsView should remain uninstantiated until opened
+        Assert.Null(vm.SettingsSlot);
+
+        await vm.OpenSettingsCommand.ExecuteAsync(null);
+        Assert.True(vm.IsSettingsOpen);
+        Assert.NotNull(vm.SettingsSlot);
+
+        vm.CloseSettingsCommand.Execute(null);
+        Assert.False(vm.IsSettingsOpen);
+        Assert.Null(vm.SettingsSlot);
+
+        await vm.CreateNewNoteCommand.ExecuteAsync(null);
+        vm.Editor.Title = "Persistida no fechamento";
+        await vm.ShutdownAsync();
+
+        // Verify note flushed on shutdown and synchronous ServiceProvider.Dispose() no longer throws for SyncEngine
+        await using (AsyncServiceScope verifyScope = _serviceProvider.CreateAsyncScope())
+        {
+            INoteService noteSvc = verifyScope.ServiceProvider.GetRequiredService<INoteService>();
+            IReadOnlyList<NoteSummaryDto> saved = await noteSvc.GetNotesAsync(new NoteFilterCriteria(NoteSectionFilter.All));
+            Assert.Contains(saved, n => n.Title == "Persistida no fechamento");
+        }
+
+        _serviceProvider.Dispose();
     }
 
     private sealed class TestThemeManager : IThemeManager

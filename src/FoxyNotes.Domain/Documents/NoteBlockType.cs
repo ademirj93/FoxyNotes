@@ -13,5 +13,7 @@ public enum NoteBlockType
     Code = 8,
     Divider = 9,
     Image = 10,
-    Attachment = 11
+    Attachment = 11,
+    InkCanvas = 12,
+    PdfDocument = 13
 }

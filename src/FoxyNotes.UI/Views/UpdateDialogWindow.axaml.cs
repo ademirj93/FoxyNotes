@@ -13,12 +13,12 @@ public partial class UpdateDialogWindow : Window
 
     public UpdateDialogWindow(
         UpdateDialogViewModel viewModel,
-        AvaloniaFileLauncher? fileLauncher = null) : this()
+        IFileLauncher? fileLauncher = null) : this()
     {
         DataContext = viewModel;
         viewModel.CloseRequested += shouldExit => Close(shouldExit);
 
-        viewModel.OpenExternalUriRequested += async url =>
+        viewModel.RequestOpenExternalUriAsync = async url =>
         {
             if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
             {
@@ -26,12 +26,7 @@ public partial class UpdateDialogWindow : Window
             }
         };
 
-        viewModel.OpenLocalInstallerRequested += async path =>
-        {
-            if (fileLauncher is not null)
-            {
-                await fileLauncher.OpenLocalFileAsync(path);
-            }
-        };
+        viewModel.RequestOpenLocalInstallerAsync = async path =>
+            fileLauncher is not null && await fileLauncher.OpenLocalFileAsync(path);
     }
 }

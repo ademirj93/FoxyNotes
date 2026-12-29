@@ -471,4 +471,162 @@ public sealed class BlockEditorAndIconCatalogTests
         int tinyVisible = FoxyNotes.UI.Controls.NoteEditorControl.ComputeVisibleToolbarCount(items, availableWidth: 105, itemSpacing: 2, overflowButtonReservedWidth: 38);
         Assert.Equal(2, tinyVisible);
     }
+
+    [Fact]
+    public void ApplyHighlightCommand_Should_Highlight_Paragraph_And_ListLine_And_Persist_In_Document()
+    {
+        var editor = new NoteEditorViewModel();
+        editor.LoadNote(new FoxyNotes.Application.Models.NoteDetailDto(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Geral",
+            "#6366F1",
+            "Marcatexto",
+            new NoteDocument(
+                NoteDocument.CurrentSchemaVersion,
+                [
+                    NoteBlock.Paragraph("Texto importante"),
+                    NoteBlock.Checklist("Revisar contrato")
+                ]),
+            "📝",
+            IconType.Emoji,
+            false,
+            false,
+            false,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            1,
+            SyncStatus.LocalOnly,
+            []));
+
+        editor.SetActiveBlock(editor.Blocks[0]);
+        editor.ApplyHighlightCommand.Execute("green");
+        Assert.Equal("green", editor.ActiveHighlightColor);
+        Assert.Equal("<mark=verde>Texto importante</mark>", editor.Blocks[0].RawMarkupText);
+        Assert.Equal("Texto importante", editor.Blocks[0].EditableText);
+        Assert.Equal(new TextHighlightSpan(0, 16, "green"), Assert.Single(editor.Blocks[0].HighlightSpans));
+
+        editor.SetActiveBlock(editor.Blocks[1], editor.Blocks[1].Lines[0]);
+        editor.ApplyHighlightCommand.Execute("red");
+        Assert.Equal("<mark=vermelho>Revisar contrato</mark>", editor.Blocks[1].Lines[0].RawMarkupText);
+        Assert.Equal("Revisar contrato", editor.Blocks[1].Lines[0].EditableText);
+        Assert.Equal(new TextHighlightSpan(0, 16, "red"), Assert.Single(editor.Blocks[1].Lines[0].HighlightSpans));
+
+        // Sequential typing inside EditableText keeps HighlightSpans adjusted without exposing <mark> tags
+        editor.Blocks[0].EditableText = "Novo Texto importante";
+        Assert.DoesNotContain("<mark", editor.Blocks[0].EditableText, StringComparison.Ordinal);
+        Assert.Equal(new TextHighlightSpan(5, 16, "green"), Assert.Single(editor.Blocks[0].HighlightSpans));
+        editor.Blocks[0].EditableText = "Novo Texto importante!";
+        Assert.Equal(new TextHighlightSpan(5, 16, "green"), Assert.Single(editor.Blocks[0].HighlightSpans));
+        editor.Blocks[0].EditableText = "Novo Texto importante";
+        editor.Blocks[0].EditableText = "Texto importante";
+        Assert.Equal(new TextHighlightSpan(0, 16, "green"), Assert.Single(editor.Blocks[0].HighlightSpans));
+
+        NoteDocument saved = editor.BuildDocument();
+        NoteDocument restored = NoteDocument.FromJson(saved.ToJson());
+        Assert.Equal("green", restored.Blocks[0].Runs[0].HighlightColor);
+        Assert.Equal("red", restored.Blocks[1].Runs[0].HighlightColor);
+
+        // Removing highlight clears back cleanly
+        editor.SetActiveBlock(editor.Blocks[0]);
+        editor.ApplyHighlightCommand.Execute("clear");
+        Assert.Equal("Texto importante", editor.Blocks[0].RawMarkupText);
+        Assert.Equal("Texto importante", editor.Blocks[0].EditableText);
+        Assert.Empty(editor.Blocks[0].HighlightSpans);
+    }
+
+    [Fact]
+    public async Task ToggleHighlight_And_UndoRedo_Should_Restore_Previous_Highlight_Split_And_Delete_States()
+    {
+        var editor = new NoteEditorViewModel();
+        editor.LoadNote(new FoxyNotes.Application.Models.NoteDetailDto(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Geral",
+            "#6366F1",
+            "Nota Undo",
+            new NoteDocument(
+                NoteDocument.CurrentSchemaVersion,
+                [
+                    NoteBlock.Paragraph("Primeiro parágrafo"),
+                    NoteBlock.Paragraph("Segundo parágrafo")
+                ]),
+            "📝",
+            IconType.Emoji,
+            false,
+            false,
+            false,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            1,
+            SyncStatus.LocalOnly,
+            []));
+
+        // 1. Toggle highlight ON -> Toggle highlight OFF
+        editor.SetActiveBlock(editor.Blocks[0]);
+        editor.ToggleHighlightCommand.Execute(null);
+        Assert.Equal("<mark=amarelo>Primeiro parágrafo</mark>", editor.Blocks[0].RawMarkupText);
+        Assert.True(editor.CanUndo);
+
+        editor.ToggleHighlightCommand.Execute(null);
+        Assert.Equal("Primeiro parágrafo", editor.Blocks[0].RawMarkupText);
+
+        // 2. Delete block 1 -> Undo restores deleted block -> Undo unmarks/marks cleanly -> Redo reapplies
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<NoteBlockViewModel?>)editor.DeleteBlockCommand).ExecuteAsync(editor.Blocks[1]);
+        Assert.Single(editor.Blocks);
+
+        Assert.True(editor.UndoCommand.CanExecute(null));
+        editor.UndoCommand.Execute(null);
+        Assert.Equal(2, editor.Blocks.Count);
+        Assert.Equal("Segundo parágrafo", editor.Blocks[1].RawMarkupText);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal("<mark=amarelo>Primeiro parágrafo</mark>", editor.Blocks[0].RawMarkupText);
+
+        editor.UndoCommand.Execute(null);
+        Assert.Equal("Primeiro parágrafo", editor.Blocks[0].RawMarkupText);
+        Assert.False(editor.CanUndo);
+
+        Assert.True(editor.CanRedo);
+        editor.RedoCommand.Execute(null);
+        Assert.Equal("<mark=amarelo>Primeiro parágrafo</mark>", editor.Blocks[0].RawMarkupText);
+    }
+
+    [Fact]
+    public void ExitingEditMode_Should_Normalize_Pasted_MarkTags_And_Keep_Multiline_EditableText_Clean()
+    {
+        var editor = new NoteEditorViewModel();
+        const string multiMarkup =
+            "Narrativa inicial\n\n<mark=laranja>[B-ROLL: Vice City]</mark>\n\n<mark=amarelo>[B-ROLL: San Andreas]\n</mark>";
+        editor.LoadNote(new FoxyNotes.Application.Models.NoteDetailDto(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "Geral",
+            "#6366F1",
+            "Multiline",
+            new NoteDocument(NoteDocument.CurrentSchemaVersion, [new NoteBlock(Guid.CreateVersion7(), NoteBlockType.Paragraph, InlineMarkupParser.Parse(multiMarkup))]),
+            "📝",
+            IconType.Emoji,
+            false,
+            false,
+            false,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow,
+            1,
+            SyncStatus.LocalOnly,
+            []));
+
+        NoteBlockViewModel block = editor.Blocks[0];
+        Assert.DoesNotContain("<mark", block.EditableText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, block.HighlightSpans.Count);
+
+        // Simulate user pasting literal <mark=azul>...</mark> while editing, then blurring and returning
+        block.IsEditing = true;
+        block.EditableText = block.EditableText + "\n<mark=azul>Novo trecho</mark>";
+        block.IsEditing = false;
+
+        Assert.DoesNotContain("<mark", block.EditableText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(3, block.HighlightSpans.Count);
+        Assert.Equal("blue", block.HighlightSpans[2].ColorKey);
+    }
 }

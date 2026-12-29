@@ -7,4 +7,5 @@ public sealed record TextRun(
     bool IsUnderline = false,
     bool IsStrikethrough = false,
     bool IsCode = false,
-    string? LinkUrl = null);
+    string? LinkUrl = null,
+    string? HighlightColor = null);

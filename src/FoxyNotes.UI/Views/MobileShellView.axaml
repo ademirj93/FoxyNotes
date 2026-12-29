@@ -107,11 +107,32 @@
                       CornerRadius="12"
                       Padding="24"
                       Margin="0,12,0,0">
-                <TextBlock Text="Nenhuma nota encontrada. Toque em + para criar uma nova nota."
-                           FontSize="13"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           TextWrapping="Wrap"
-                           HorizontalAlignment="Center" />
+                <StackPanel Spacing="12" HorizontalAlignment="Center">
+                  <TextBlock Text="Nenhuma nota encontrada. Toque em + para criar uma nota ou lousa."
+                             FontSize="13"
+                             Foreground="{DynamicResource TextSecondaryBrush}"
+                             TextWrapping="Wrap"
+                             TextAlignment="Center"
+                             HorizontalAlignment="Center" />
+                  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                    <Button Content="+ Nova nota"
+                            Command="{Binding CreateNoteFromFabCommand}"
+                            Background="{DynamicResource AccentPrimaryBrush}"
+                            Foreground="White"
+                            CornerRadius="8"
+                            Padding="12,8"
+                            FontSize="12.5"
+                            FontWeight="SemiBold" />
+                    <Button Content="Nova lousa"
+                            Command="{Binding CreateWhiteboardNoteFromFabCommand}"
+                            Background="{DynamicResource AccentSoftBrush}"
+                            Foreground="{DynamicResource AccentPrimaryBrush}"
+                            CornerRadius="8"
+                            Padding="12,8"
+                            FontSize="12.5"
+                            FontWeight="SemiBold" />
+                  </StackPanel>
+                </StackPanel>
               </Border>
 
               <ItemsControl ItemsSource="{Binding Shell.Notes}">
@@ -346,9 +367,9 @@
       </Border>
     </Grid>
 
-    <!-- BOTÃO FLUTUANTE (+ Nova nota) -->
+    <!-- BOTÃO FLUTUANTE (+ Nova nota / Nova lousa) -->
     <Button IsVisible="{Binding ShowFloatingActionButton}"
-            Command="{Binding CreateNoteFromFabCommand}"
+            Command="{Binding OpenCreateNoteChooserCommand}"
             Width="56"
             Height="56"
             CornerRadius="28"
@@ -357,7 +378,7 @@
             Margin="0,0,18,74"
             Background="{DynamicResource AccentPrimaryBrush}"
             Foreground="{DynamicResource AccentPrimaryForegroundBrush}"
-            ToolTip.Tip="Nova nota">
+            ToolTip.Tip="Nova nota ou lousa">
       <controls:IconGlyphControl IconKey="plus-lg" IconType="BootstrapIcon" GlyphSize="22" Foreground="White" />
     </Button>
 
@@ -403,6 +424,7 @@
           </Button>
 
           <Button Grid.Column="4"
+                  IsVisible="{Binding !Shell.Editor.IsDigitalNotebook}"
                   Command="{Binding Shell.Editor.InsertImageCommand}"
                   ToolTip.Tip="Imagem da galeria"
                   Background="Transparent"
@@ -412,6 +434,7 @@
           </Button>
 
           <Button Grid.Column="5"
+                  IsVisible="{Binding !Shell.Editor.IsDigitalNotebook}"
                   Command="{Binding Shell.Editor.AttachFileCommand}"
                   ToolTip.Tip="Anexar arquivo"
                   Background="Transparent"
@@ -422,7 +445,19 @@
         </Grid>
       </Border>
 
-      <controls:NoteEditorControl Grid.Row="1" DataContext="{Binding Shell.Editor}" />
+      <Panel Grid.Row="1">
+        <Panel IsVisible="{Binding !Shell.Editor.IsDigitalNotebook}">
+          <controls:NoteEditorControl DataContext="{Binding Shell.Editor}" />
+        </Panel>
+        <ContentControl Content="{Binding Shell.Editor.DigitalNotebookSlot}"
+                        IsVisible="{Binding Shell.Editor.IsDigitalNotebook}">
+          <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:DigitalNotebookViewSlot">
+              <controls:DigitalNotebookControl DataContext="{Binding Editor}" />
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+      </Panel>
     </Grid>
 
     <!-- OVERLAY 1: MENU DE CONTEXTO MOBILE (Pressionar e segurar) -->
@@ -659,6 +694,203 @@
                   HorizontalAlignment="Stretch"
                   HorizontalContentAlignment="Center" />
         </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- OVERLAY 5: ESCOLHER MODELO DE CRIAÇÃO (NOTA DE TEXTO OU LOUSA) -->
+    <Grid IsVisible="{Binding IsCreateNoteChooserOpen}" Background="#80000000">
+      <Border VerticalAlignment="Bottom"
+              Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,1,0,0"
+              CornerRadius="18,18,0,0"
+              Padding="20,18,20,24">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Criar novo conteúdo"
+                     FontSize="17"
+                     FontWeight="Bold"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock Text="Escolha entre uma nota de texto em blocos ou uma nota no modelo de lousa para escrever com caneta ou dedo."
+                     FontSize="12.5"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+
+          <Button Command="{Binding CreateNoteFromFabCommand}"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="12"
+                  Padding="14,12"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Left">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <Border Grid.Column="0" Width="38" Height="38" CornerRadius="10" Background="{DynamicResource AccentPrimaryBrush}">
+                <controls:IconGlyphControl IconKey="journal-text" IconType="BootstrapIcon" GlyphSize="18" Foreground="White" />
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="Nova nota (Texto e blocos)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="Títulos, checklists, código, PDFs e blocos mistos" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </Button>
+
+          <Button Command="{Binding CreateWhiteboardNoteFromFabCommand}"
+                  Background="{DynamicResource AccentSoftBrush}"
+                  BorderBrush="{DynamicResource AccentPrimaryBrush}"
+                  BorderThickness="1"
+                  CornerRadius="12"
+                  Padding="14,12"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Left">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <Border Grid.Column="0" Width="38" Height="38" CornerRadius="10" Background="{DynamicResource AccentPrimaryBrush}">
+                <controls:IconGlyphControl IconKey="pen" IconType="BootstrapIcon" GlyphSize="18" Foreground="White" />
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="Nova lousa (Caderno Digital)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="Modelo estilo OneNote focado em escrita à mão com caixas de texto opcionais" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </Button>
+
+          <Button Content="Cancelar"
+                  Command="{Binding CloseOverlaysCommand}"
+                  Padding="14,10"
+                  HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- OVERLAY 6: ATUALIZAÇÃO DO APLICATIVO ANDROID / MOBILE -->
+    <Grid IsVisible="{Binding IsUpdateSheetOpen}" Background="#80000000">
+      <Border VerticalAlignment="Bottom"
+              MaxHeight="600"
+              Background="{DynamicResource CardBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,1,0,0"
+              CornerRadius="18,18,0,0"
+              Padding="20,18,20,24"
+              DataContext="{Binding MobileUpdateVm}"
+              x:DataType="vm:UpdateDialogViewModel">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12">
+            <StackPanel Spacing="3">
+              <TextBlock Text="{Binding HeaderTitle}"
+                         FontSize="17"
+                         FontWeight="Bold"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="{Binding VersionComparisonText}"
+                         FontSize="12.5"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource AccentPrimaryBrush}" />
+              <TextBlock Text="{Binding PublishedAtText}"
+                         FontSize="11"
+                         Foreground="{DynamicResource TextMutedBrush}" />
+            </StackPanel>
+
+            <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                    CornerRadius="10"
+                    Padding="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Novidades desta versão" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                <TextBlock Text="{Binding Update.ReleaseNotes}"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+              </StackPanel>
+            </Border>
+
+            <Border Background="{DynamicResource SurfaceSubtleBrush}"
+                    CornerRadius="8"
+                    Padding="10">
+              <StackPanel Spacing="3">
+                <TextBlock Text="{Binding PlatformText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasExpectedSize}">
+                  <TextBlock Text="{Binding Update.Asset.FileName}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="•" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                  <TextBlock Text="{Binding PackageSizeBytes, Converter={x:Static conv:ByteSizeFormatConverter.Instance}}"
+                             FontSize="11"
+                             Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+                <TextBlock Text="{Binding ExpectedSha256, StringFormat='SHA-256: {0}'}"
+                           FontSize="10"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextMutedBrush}" />
+              </StackPanel>
+            </Border>
+
+            <StackPanel IsVisible="{Binding IsDownloading}" Spacing="6">
+              <ProgressBar Minimum="0"
+                           Maximum="100"
+                           Value="{Binding DownloadProgressPercentage}"
+                           Height="8" />
+              <TextBlock Text="{Binding DownloadStatusText}"
+                         FontSize="12"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border IsVisible="{Binding IsDownloadedAndVerified}"
+                    Background="{DynamicResource AccentSoftBrush}"
+                    CornerRadius="10"
+                    Padding="12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="{Binding VerificationSummary}"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource SuccessBrush}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="Um backup preventivo será criado antes de abrir o instalador Android."
+                           FontSize="11.5"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextWrapping="Wrap" />
+                <CheckBox IsChecked="{Binding IsInstallConfirmed}"
+                          Content="Confirmo que desejo instalar esta atualização agora"
+                          FontSize="12"
+                          FontWeight="SemiBold" />
+              </StackPanel>
+            </Border>
+
+            <Border IsVisible="{Binding HasError}"
+                    Background="{DynamicResource DangerSoftBrush}"
+                    CornerRadius="8"
+                    Padding="10,8">
+              <TextBlock Text="{Binding ErrorMessage}"
+                         FontSize="12"
+                         Foreground="{DynamicResource DangerBrush}"
+                         TextWrapping="Wrap" />
+            </Border>
+
+            <Button Content="{Binding DownloadButtonText}"
+                    IsVisible="{Binding IsReadyToDownload}"
+                    Command="{Binding StartDownloadCommand}"
+                    Background="{DynamicResource AccentPrimaryBrush}"
+                    Foreground="White"
+                    FontWeight="SemiBold"
+                    CornerRadius="10"
+                    Padding="14,12"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+
+            <Button Content="Instalar atualização"
+                    IsVisible="{Binding IsDownloadedAndVerified}"
+                    Command="{Binding InstallUpdateCommand}"
+                    Background="{DynamicResource AccentPrimaryBrush}"
+                    Foreground="White"
+                    FontWeight="SemiBold"
+                    CornerRadius="10"
+                    Padding="14,12"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+
+            <Button Content="Cancelar"
+                    Command="{Binding CancelCommand}"
+                    CornerRadius="10"
+                    Padding="14,10"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center" />
+          </StackPanel>
+        </ScrollViewer>
       </Border>
     </Grid>
 

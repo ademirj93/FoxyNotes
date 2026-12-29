@@ -15,7 +15,7 @@ public static class DependencyInjection
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
         services.TryAddSingleton<IBrowserAuthLauncher, SystemBrowserAuthLauncher>();
         services.AddSingleton<AvaloniaFileLauncher>();
-        services.AddSingleton<IFileLauncher>(sp => sp.GetRequiredService<AvaloniaFileLauncher>());
+        services.TryAddSingleton<IFileLauncher>(sp => sp.GetRequiredService<AvaloniaFileLauncher>());
         services.AddSingleton<DesktopShareContentService>();
         services.TryAddSingleton<IShareContentService>(sp => sp.GetRequiredService<DesktopShareContentService>());
         services.AddTransient<SettingsViewModel>();

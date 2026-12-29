@@ -1,0 +1,223 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FoxyNotes.UI.ViewModels"
+             xmlns:controls="using:FoxyNotes.UI.Controls"
+             xmlns:conv="using:FoxyNotes.UI.Converters"
+             x:Class="FoxyNotes.UI.Controls.DigitalNotebookControl"
+             x:DataType="vm:NoteEditorViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="TextBox.notebook-page-title">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontSize" Value="24" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="ClearSelectionOnLostFocus" Value="False" />
+      <Setter Property="IsInactiveSelectionHighlightEnabled" Value="True" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource SelectionHighlightBrush}" />
+    </Style>
+    <Style Selector="TextBox.notebook-page-title:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <Style Selector="Button.nb-action-btn">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="9,5" />
+      <Setter Property="FontSize" Value="11.5" />
+    </Style>
+    <Style Selector="Button.nb-action-btn.active">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+
+    <Style Selector="Border.floating-text-card">
+      <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+      <Setter Property="Opacity" Value="0.93" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Border.floating-text-card:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimaryBrush}" />
+    </Style>
+
+    <Style Selector="Border.floating-text-grip">
+      <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="CornerRadius" Value="7,7,0,0" />
+      <Setter Property="Padding" Value="6,3" />
+    </Style>
+
+    <Style Selector="TextBox.floating-text-input">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="ClearSelectionOnLostFocus" Value="False" />
+      <Setter Property="IsInactiveSelectionHighlightEnabled" Value="True" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource SelectionHighlightBrush}" />
+    </Style>
+    <Style Selector="TextBox.floating-text-input:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Background="{DynamicResource SurfaceSubtleBrush}">
+    <!-- Cabeçalho do Caderno Digital (Estilo OneNote) -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource EditorBackgroundBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="14,10">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Button Grid.Column="0"
+                  Command="{Binding ChangeNoteIconCommand}"
+                  ToolTip.Tip="Alterar ícone do caderno digital"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  CornerRadius="9"
+                  Width="40"
+                  Height="40"
+                  Padding="0"
+                  HorizontalContentAlignment="Center"
+                  VerticalContentAlignment="Center">
+            <controls:IconGlyphControl IconKey="{Binding IconKey}"
+                                       IconType="{Binding IconType}"
+                                       GlyphSize="22" />
+          </Button>
+
+          <TextBox Grid.Column="1"
+                   Classes="notebook-page-title"
+                   Text="{Binding Title}"
+                   PlaceholderText="Título da página do caderno digital..."
+                   VerticalAlignment="Center" />
+
+          <Border Grid.Column="2"
+                  Background="{DynamicResource AccentSoftBrush}"
+                  CornerRadius="8"
+                  Padding="9,4"
+                  VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <controls:IconGlyphControl IconKey="pen" IconType="BootstrapIcon" GlyphSize="12" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="Caderno Digital" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- Controles de Papel, Caixa de Texto, Zoom e Expansão da Folha -->
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,3">
+            <Button Classes="nb-action-btn active"
+                    ToolTip.Tip="Adicionar caixa de texto flutuante estilo OneNote"
+                    Click="OnAddTextBoxClick">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <controls:IconGlyphControl IconKey="type" IconType="BootstrapIcon" GlyphSize="13" Foreground="{DynamicResource AccentPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="+ Caixa de texto" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="PlaceTextModeButton"
+                    Classes="nb-action-btn"
+                    Content="Clique = Texto"
+                    ToolTip.Tip="Quando ativo, o próximo clique/toque na lousa posiciona uma caixa de texto nesse ponto"
+                    Click="OnTogglePlaceTextModeClick" />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,3">
+            <Button x:Name="PaperRuledBtn" Classes="nb-action-btn" Content="Pautado" Click="OnPaperRuledClick" />
+            <Button x:Name="PaperGridBtn" Classes="nb-action-btn" Content="Grade" Click="OnPaperGridClick" />
+            <Button x:Name="PaperDottedBtn" Classes="nb-action-btn" Content="Pontilhado" Click="OnPaperDottedClick" />
+            <Button x:Name="PaperBlankBtn" Classes="nb-action-btn" Content="Liso" Click="OnPaperBlankClick" />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,10,3">
+            <Button Classes="nb-action-btn" Content="−" ToolTip.Tip="Reduzir zoom" Click="OnZoomOutClick" />
+            <Button x:Name="ZoomResetBtn" Classes="nb-action-btn" Content="100%" ToolTip.Tip="Restaurar zoom 100%" Click="OnZoomResetClick" />
+            <Button Classes="nb-action-btn" Content="+" ToolTip.Tip="Ampliar zoom" Click="OnZoomInClick" />
+          </StackPanel>
+
+          <Button Classes="nb-action-btn"
+                  Content="+ Mais página"
+                  Margin="0,0,0,3"
+                  ToolTip.Tip="Expandir altura do caderno digital para continuar escrevendo"
+                  Click="OnExpandSheetClick" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Barra dedicada de Canetas / Cores / Rejeição de Palma -->
+    <controls:InkToolbarControl x:Name="InkToolbar" Grid.Row="1" />
+
+    <!-- Folha Contínua do Caderno Digital (Ink Vetorial + Caixas de Texto Móveis) -->
+    <ScrollViewer x:Name="NotebookScroll"
+                  Grid.Row="2"
+                  HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Auto"
+                  Background="{DynamicResource SurfaceSubtleBrush}"
+                  Padding="14">
+      <LayoutTransformControl x:Name="SheetZoomTransform" HorizontalAlignment="Left" VerticalAlignment="Top">
+        <Border CornerRadius="6"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="1"
+                BoxShadow="0 2 14 0 #22000000"
+                ClipToBounds="True">
+          <Panel x:Name="SheetSurfacePanel"
+                 Width="1280"
+                 Height="1400"
+                 PointerPressed="OnSheetSurfacePointerPressed">
+            <!-- Camada 1: Tinta Vetorial e Fundo do Papel -->
+            <controls:InkSurfaceControl x:Name="NotebookInkSurface"
+                                        NormalizedCoordinates="False"
+                                        DrawPaperBackground="True"
+                                        HorizontalAlignment="Stretch"
+                                        VerticalAlignment="Stretch" />
+
+            <!-- Camada 2: Caixas de Texto Flutuantes (Estilo OneNote) -->
+            <Canvas x:Name="TextBoxesCanvas"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch" />
+          </Panel>
+        </Border>
+      </LayoutTransformControl>
+    </ScrollViewer>
+
+    <!-- Rodapé de Atualização e Salvamento Automático -->
+    <Border Grid.Row="3"
+            Background="{DynamicResource ListPaneBackgroundBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="16,7">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding UpdatedAt, Converter={x:Static conv:DateTimeOffsetDisplayConverter.Instance}, StringFormat='Atualizada: {0}'}"
+                   FontSize="11"
+                   TextTrimming="CharacterEllipsis"
+                   Foreground="{DynamicResource TextMutedBrush}"
+                   VerticalAlignment="Center" />
+
+        <Border Grid.Column="1"
+                Background="{DynamicResource SurfaceSubtleBrush}"
+                CornerRadius="6"
+                Padding="8,3"
+                VerticalAlignment="Center">
+          <TextBlock Text="{Binding AutoSaveStatusText}"
+                     FontSize="11"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+        </Border>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

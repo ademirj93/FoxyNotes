@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 
 namespace FoxyNotes.Sync;
 
-internal sealed class SyncEngine : ISyncService, IAsyncDisposable
+internal sealed class SyncEngine : ISyncService, IAsyncDisposable, IDisposable
 {
     private const string AutoSyncPreferenceKey = "sync.auto_enabled";
     private const string LastSyncPreferenceKey = "sync.last_sync_utc";
@@ -35,11 +35,14 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
     private readonly ConcurrentDictionary<CloudProviderKind, bool> _verifiedFolders = new();
 
     private CancellationTokenSource? _bgLoopCts;
+    private CancellationTokenSource _shutdownCts = new();
     private Task? _bgLoopTask;
     private CancellationTokenSource? _debounceCts;
     private readonly object _debounceLock = new();
+    private readonly object _lifecycleLock = new();
 
     private volatile bool _isSyncing;
+    private volatile bool _disposed;
     private string? _lastSyncError;
 
     public SyncEngine(
@@ -197,10 +200,13 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
 
     public async Task<SyncExecutionResultDto> SynchronizeNowAsync(CancellationToken ct = default)
     {
-        await _syncLock.WaitAsync(ct).ConfigureAwait(false);
+        using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _shutdownCts.Token);
+        CancellationToken effectiveCt = linkedCts.Token;
+
+        await _syncLock.WaitAsync(effectiveCt).ConfigureAwait(false);
         _isSyncing = true;
         _lastSyncError = null;
-        await NotifyStatusSafeAsync(ct).ConfigureAwait(false);
+        await NotifyStatusSafeAsync(effectiveCt).ConfigureAwait(false);
 
         try
         {
@@ -210,7 +216,7 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
             FoxyNotesDbContext db = sp.GetRequiredService<FoxyNotesDbContext>();
             IPreferenceRepository prefs = sp.GetRequiredService<IPreferenceRepository>();
 
-            ICloudStorageProvider? provider = await cloud.GetActiveProviderAsync(ct).ConfigureAwait(false);
+            ICloudStorageProvider? provider = await cloud.GetActiveProviderAsync(effectiveCt).ConfigureAwait(false);
             if (provider is null)
             {
                 return new SyncExecutionResultDto(
@@ -227,21 +233,21 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
                 "Sincronização bidirecional",
                 startNow);
             db.SyncOperations.Add(opRecord);
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            await db.SaveChangesAsync(effectiveCt).ConfigureAwait(false);
 
             try
             {
                 if (!_verifiedFolders.ContainsKey(provider.ProviderKind))
                 {
-                    await provider.EnsureFolderStructureAsync(ct).ConfigureAwait(false);
+                    await provider.EnsureFolderStructureAsync(effectiveCt).ConfigureAwait(false);
                     _verifiedFolders[provider.ProviderKind] = true;
                 }
 
                 SyncExecutionResultDto result = await ExecuteMergeAndPushWithRetriesAsync(
-                    db, prefs, provider, isInitialMerge: false, ct).ConfigureAwait(false);
+                    db, prefs, provider, isInitialMerge: false, effectiveCt).ConfigureAwait(false);
 
                 DateTimeOffset doneNow = _clock.UtcNow;
-                await prefs.SetValueAsync(LastSyncPreferenceKey, doneNow.ToString("O", CultureInfo.InvariantCulture), doneNow, ct)
+                await prefs.SetValueAsync(LastSyncPreferenceKey, doneNow.ToString("O", CultureInfo.InvariantCulture), doneNow, effectiveCt)
                     .ConfigureAwait(false);
 
                 SyncOperationResult opStatus = result.ConflictsDetected > 0
@@ -249,7 +255,7 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
                     : SyncOperationResult.Succeeded;
 
                 opRecord.Complete(opStatus, doneNow);
-                await db.SaveChangesAsync(ct).ConfigureAwait(false);
+                await db.SaveChangesAsync(effectiveCt).ConfigureAwait(false);
 
                 _logger.LogInformation(
                     "Sync succeeded ({Provider}): up {UpNotes} notes/{UpAtt} files, down {DownNotes} notes/{DownAtt} files, {Conflicts} conflicts",
@@ -264,8 +270,11 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
             {
                 _lastSyncError = ex.Message;
                 _verifiedFolders.TryRemove(provider.ProviderKind, out _);
-                opRecord.Complete(SyncOperationResult.Failed, _clock.UtcNow, TruncateError(ex.Message));
-                await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                if (!_shutdownCts.IsCancellationRequested)
+                {
+                    opRecord.Complete(SyncOperationResult.Failed, _clock.UtcNow, TruncateError(ex.Message));
+                    await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                }
                 _logger.LogError(ex, "Sync failed for {Provider}", provider.ProviderKind);
 
                 return new SyncExecutionResultDto(
@@ -279,7 +288,10 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
         finally
         {
             _isSyncing = false;
-            await NotifyStatusSafeAsync(CancellationToken.None).ConfigureAwait(false);
+            if (!_shutdownCts.IsCancellationRequested)
+            {
+                await NotifyStatusSafeAsync(CancellationToken.None).ConfigureAwait(false);
+            }
             _syncLock.Release();
         }
     }
@@ -404,16 +416,30 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
 
     public void StartBackgroundLoop()
     {
-        if (_bgLoopTask is not null && !_bgLoopTask.IsCompleted)
+        lock (_lifecycleLock)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_shutdownCts.IsCancellationRequested)
+            {
+                _shutdownCts.Dispose();
+                _shutdownCts = new CancellationTokenSource();
+            }
+
+            if (_bgLoopTask is not null && !_bgLoopTask.IsCompleted)
+            {
+                return;
+            }
+
+            _bgLoopCts?.Dispose();
+            _bgLoopCts = new CancellationTokenSource();
+            CancellationToken token = _bgLoopCts.Token;
+
+            _bgLoopTask = Task.Run(() => RunBackgroundLoopAsync(token), token);
         }
-
-        _bgLoopCts?.Dispose();
-        _bgLoopCts = new CancellationTokenSource();
-        CancellationToken token = _bgLoopCts.Token;
-
-        _bgLoopTask = Task.Run(() => RunBackgroundLoopAsync(token), token);
     }
 
     public async Task StopBackgroundLoopAsync()
@@ -425,30 +451,105 @@ internal sealed class SyncEngine : ISyncService, IAsyncDisposable
             _debounceCts = null;
         }
 
-        if (_bgLoopCts is not null)
+        CancellationTokenSource? loopCts;
+        Task? loopTask;
+
+        lock (_lifecycleLock)
         {
-            await _bgLoopCts.CancelAsync().ConfigureAwait(false);
-            if (_bgLoopTask is not null)
+            if (!_shutdownCts.IsCancellationRequested)
             {
-                try
+                _shutdownCts.Cancel();
+            }
+
+            loopCts = _bgLoopCts;
+            loopTask = _bgLoopTask;
+        }
+
+        if (loopCts is not null)
+        {
+            await loopCts.CancelAsync().ConfigureAwait(false);
+            if (loopTask is not null)
+            {
+                Task finished = await Task.WhenAny(loopTask, Task.Delay(350)).ConfigureAwait(false);
+                if (ReferenceEquals(finished, loopTask))
                 {
-                    await _bgLoopTask.ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
+                    try
+                    {
+                        await loopTask.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
+
+                    lock (_lifecycleLock)
+                    {
+                        if (ReferenceEquals(_bgLoopCts, loopCts))
+                        {
+                            _bgLoopCts.Dispose();
+                            _bgLoopCts = null;
+                            _bgLoopTask = null;
+                        }
+                    }
                 }
             }
-            _bgLoopCts.Dispose();
-            _bgLoopCts = null;
-            _bgLoopTask = null;
+            else
+            {
+                lock (_lifecycleLock)
+                {
+                    if (ReferenceEquals(_bgLoopCts, loopCts))
+                    {
+                        _bgLoopCts.Dispose();
+                        _bgLoopCts = null;
+                    }
+                }
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        lock (_debounceLock)
+        {
+            _debounceCts?.Cancel();
+            _debounceCts?.Dispose();
+            _debounceCts = null;
+        }
+
+        lock (_lifecycleLock)
+        {
+            if (!_shutdownCts.IsCancellationRequested)
+            {
+                _shutdownCts.Cancel();
+            }
+
+            _bgLoopCts?.Cancel();
+            if (_bgLoopTask is null || _bgLoopTask.IsCompleted)
+            {
+                _bgLoopCts?.Dispose();
+                _bgLoopCts = null;
+                _bgLoopTask = null;
+                _shutdownCts.Dispose();
+                _syncLock.Dispose();
+                _bgWakeupSignal.Dispose();
+            }
         }
     }
 
     public async ValueTask DisposeAsync()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         await StopBackgroundLoopAsync().ConfigureAwait(false);
-        _syncLock.Dispose();
-        _bgWakeupSignal.Dispose();
+        Dispose();
     }
 
     private async Task RunBackgroundLoopAsync(CancellationToken ct)

@@ -210,4 +210,22 @@ public sealed class SqlitePersistenceTests : IAsyncLifetime
             Assert.Equal("Prioridade", renamed.Name);
         }
     }
+
+    [Fact]
+    public async Task AppInitializer_FastPath_On_Existing_Database_Should_Preserve_Schema_And_Queries()
+    {
+        var services2 = new ServiceCollection();
+        services2.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
+        services2.AddApplication();
+        services2.AddInfrastructure(new LocalStorageOptions { CustomRootDirectory = _tempRoot });
+
+        await using ServiceProvider sp2 = services2.BuildServiceProvider();
+        await sp2.GetRequiredService<IAppInitializer>().InitializeAsync();
+
+        await using AsyncServiceScope scope = sp2.CreateAsyncScope();
+        INotebookService notebooks = scope.ServiceProvider.GetRequiredService<INotebookService>();
+        IReadOnlyList<NotebookSummaryDto> list = await notebooks.GetNotebooksAsync();
+        Assert.Single(list);
+        Assert.True(list[0].IsDefault);
+    }
 }

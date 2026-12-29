@@ -66,6 +66,9 @@ public sealed partial class UpdateDialogViewModel : ViewModelBase
     public bool IsReadyToDownload => !IsDownloading && !IsDownloadedAndVerified && !IsInstalling;
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
 
+    public Func<string, Task>? RequestOpenExternalUriAsync { get; set; }
+    public Func<string, Task<bool>>? RequestOpenLocalInstallerAsync { get; set; }
+
     public event Action<bool>? CloseRequested;
     public event Action<string>? OpenExternalUriRequested;
     public event Action<string>? OpenLocalInstallerRequested;
@@ -110,9 +113,14 @@ public sealed partial class UpdateDialogViewModel : ViewModelBase
             IsDownloadedAndVerified = true;
             IsInstallConfirmed = IsStoreOnly;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (_downloadCts is not null && _downloadCts.IsCancellationRequested)
         {
             DownloadStatusText = "Download cancelado.";
+        }
+        catch (OperationCanceledException)
+        {
+            ErrorMessage = "Tempo limite excedido ao baixar a atualização. Verifique sua internet e tente novamente.";
+            DownloadStatusText = "Tempo limite excedido.";
         }
         catch (DomainException ex)
         {
@@ -154,14 +162,39 @@ public sealed partial class UpdateDialogViewModel : ViewModelBase
 
             if (!string.IsNullOrWhiteSpace(result.ExternalStoreUri))
             {
-                OpenExternalUriRequested?.Invoke(result.ExternalStoreUri);
+                if (RequestOpenExternalUriAsync is not null)
+                {
+                    await RequestOpenExternalUriAsync(result.ExternalStoreUri);
+                }
+                else
+                {
+                    OpenExternalUriRequested?.Invoke(result.ExternalStoreUri);
+                }
             }
             else if (!result.RequiresAppExit && !string.IsNullOrWhiteSpace(result.StagedPackagePath))
             {
-                OpenLocalInstallerRequested?.Invoke(result.StagedPackagePath);
+                if (RequestOpenLocalInstallerAsync is not null)
+                {
+                    bool launched = await RequestOpenLocalInstallerAsync(result.StagedPackagePath);
+                    if (!launched)
+                    {
+                        ErrorMessage = "Não foi possível abrir o instalador do pacote neste dispositivo.";
+                        DownloadStatusText = "Falha ao abrir instalador.";
+                        return;
+                    }
+                }
+                else
+                {
+                    OpenLocalInstallerRequested?.Invoke(result.StagedPackagePath);
+                }
             }
 
             CloseRequested?.Invoke(result.RequiresAppExit);
+        }
+        catch (DomainException ex)
+        {
+            ErrorMessage = ex.Message;
+            DownloadStatusText = "Ação necessária antes de instalar.";
         }
         catch (Exception ex)
         {

@@ -48,6 +48,9 @@
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="ClearSelectionOnLostFocus" Value="False" />
+      <Setter Property="IsInactiveSelectionHighlightEnabled" Value="True" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource SelectionHighlightBrush}" />
     </Style>
     <Style Selector="TextBox.block-title:focus /template/ Border#PART_BorderElement">
       <Setter Property="Background" Value="Transparent" />
@@ -60,8 +63,15 @@
       <Setter Property="Padding" Value="0,2" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="ClearSelectionOnLostFocus" Value="False" />
+      <Setter Property="IsInactiveSelectionHighlightEnabled" Value="True" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource SelectionHighlightBrush}" />
     </Style>
     <Style Selector="TextBox.block-input:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.block-input:pointerover /template/ Border#PART_BorderElement">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
@@ -155,6 +165,57 @@
             <Button Classes="tool-btn" ToolTip.Tip="Tachado (~~texto~~)" Command="{Binding ToggleStrikethroughCommand}">
               <controls:IconGlyphControl IconKey="type-strikethrough" IconType="BootstrapIcon" GlyphSize="15" />
             </Button>
+            <Border x:Name="HighlightSplitGroup"
+                    CornerRadius="6"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    Background="Transparent"
+                    VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="0">
+                <Button x:Name="HighlightToggleButton"
+                        Classes="tool-btn"
+                        MinWidth="26"
+                        Height="28"
+                        Padding="6,3"
+                        CornerRadius="5,0,0,5"
+                        ToolTip.Tip="Marca-texto colorido (marcar ou desmarcar seleção)"
+                        Click="OnHighlightToggleButtonClick">
+                  <StackPanel Spacing="1.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <controls:IconGlyphControl IconKey="highlighter" IconType="BootstrapIcon" GlyphSize="14" />
+                    <Border x:Name="ActiveHighlightColorBar"
+                            Width="15"
+                            Height="3.5"
+                            CornerRadius="1.5"
+                            BorderThickness="0.5"
+                            BorderBrush="#55000000"
+                            Background="#FACC15" />
+                  </StackPanel>
+                </Button>
+
+                <Border Width="1"
+                        Height="18"
+                        Background="{DynamicResource BorderSubtleBrush}"
+                        VerticalAlignment="Center" />
+
+                <Button x:Name="HighlightColorArrowButton"
+                        Classes="tool-btn"
+                        MinWidth="16"
+                        Width="16"
+                        Height="28"
+                        Padding="2,3"
+                        CornerRadius="0,5,5,0"
+                        ToolTip.Tip="Escolher cor do marca-texto"
+                        Click="OnHighlightColorArrowButtonClick">
+                  <Path Data="M 0,0 L 3.5,3.5 L 7,0"
+                        Stroke="{Binding $parent[Button].Foreground}"
+                        StrokeThickness="1.5"
+                        StrokeLineCap="Round"
+                        StrokeJoin="Round"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center" />
+                </Button>
+              </StackPanel>
+            </Border>
             <Button Classes="tool-btn" ToolTip.Tip="Código inline (`código`)" Command="{Binding ToggleInlineCodeCommand}">
               <controls:IconGlyphControl IconKey="braces" IconType="BootstrapIcon" GlyphSize="14" />
             </Button>
@@ -167,7 +228,13 @@
 
             <Border Width="1" Height="18" Background="{DynamicResource BorderSubtleBrush}" Margin="6,0" />
 
-            <!-- Imagens e Anexos -->
+            <!-- Imagens, Tinta e Anexos -->
+            <Button Classes="tool-btn" ToolTip.Tip="Quadro à mão / caneta estilo OneNote (\lousa )" Command="{Binding InsertInkCanvasCommand}">
+              <controls:IconGlyphControl IconKey="pen" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
+            <Button Classes="tool-btn" ToolTip.Tip="Importar PDF para anotar com caneta (até 5 MB)" Command="{Binding ImportPdfForAnnotationCommand}">
+              <controls:IconGlyphControl IconKey="file-earmark-richtext" IconType="BootstrapIcon" GlyphSize="15" />
+            </Button>
             <Button Classes="tool-btn" ToolTip.Tip="Inserir imagem (PNG, JPG, WEBP até 5 MB)" Command="{Binding InsertImageCommand}">
               <controls:IconGlyphControl IconKey="image" IconType="BootstrapIcon" GlyphSize="15" />
             </Button>
@@ -272,14 +339,18 @@
           <TextBox Grid.Column="1"
                    Classes="block-title"
                    Text="{Binding Title}"
-                   PlaceholderText="Título da nota"
-                   VerticalAlignment="Center" />
+                   PlaceholderText="Título da nota ou lousa"
+                   VerticalAlignment="Center"
+                   GotFocus="OnTitleTextBoxGotFocus" />
         </Grid>
 
         <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,2" />
 
         <!-- Lista de Blocos -->
-        <ItemsControl x:Name="BlocksItemsControl" ItemsSource="{Binding Blocks}">
+        <ItemsControl x:Name="BlocksItemsControl"
+                      ItemsSource="{Binding Blocks}"
+                      Focusable="True"
+                      FocusAdorner="{x:Null}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:NoteBlockViewModel">
               <Border Margin="0,2"
@@ -356,7 +427,7 @@
                           CornerRadius="10"
                           Padding="14,10"
                           Margin="0,6">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
                       <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}">
                         <controls:IconGlyphControl IconKey="file-earmark-text" IconType="BootstrapIcon" GlyphSize="18" Foreground="{DynamicResource AccentPrimaryBrush}" />
                       </Border>
@@ -373,13 +444,24 @@
                       </StackPanel>
 
                       <Button Grid.Column="2"
+                              IsVisible="{Binding IsPdfAttachmentCard}"
+                              Content="Anotar PDF"
+                              Command="{Binding ConvertToPdfAnnotationCommand}"
+                              CommandParameter="{Binding}"
+                              Background="{DynamicResource AccentSoftBrush}"
+                              Foreground="{DynamicResource AccentPrimaryBrush}"
+                              FontWeight="SemiBold"
+                              Padding="10,6"
+                              FontSize="12" />
+
+                      <Button Grid.Column="3"
                               Content="Abrir arquivo"
                               Command="{Binding OpenAttachmentCommand}"
                               CommandParameter="{Binding}"
                               Padding="12,6"
                               FontSize="12" />
 
-                      <Button Grid.Column="3"
+                      <Button Grid.Column="4"
                               Content="Remover"
                               Command="{Binding RemoveAttachmentBlockCommand}"
                               CommandParameter="{Binding}"
@@ -388,6 +470,24 @@
                               FontSize="12" />
                     </Grid>
                   </Border>
+
+                  <!-- Quadro de Anotações à Mão / Caneta (OneNote) - instanciado sob demanda -->
+                  <ContentControl Content="{Binding InkSlot}" IsVisible="{Binding IsInkCanvas}">
+                    <ContentControl.ContentTemplate>
+                      <DataTemplate x:DataType="vm:InkCanvasBlockSlot">
+                        <controls:InkCanvasBlockControl DataContext="{Binding Block}" />
+                      </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                  </ContentControl>
+
+                  <!-- PDF Importado com Anotações Vetoriais por Página (GoodNotes / Samsung Notes) - instanciado sob demanda -->
+                  <ContentControl Content="{Binding PdfSlot}" IsVisible="{Binding IsPdfDocument}">
+                    <ContentControl.ContentTemplate>
+                      <DataTemplate x:DataType="vm:PdfAnnotationBlockSlot">
+                        <controls:PdfAnnotationBlockControl DataContext="{Binding Block}" />
+                      </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                  </ContentControl>
 
                   <!-- Bloco de Código -->
                   <Border IsVisible="{Binding IsCode}"
@@ -443,9 +543,12 @@
                                                        Margin="0,2"
                                                        Cursor="IBeam" />
 
+                      <controls:HighlightBackdropControl IsVisible="{Binding IsEditing}"
+                                                       HighlightSpans="{Binding HighlightSpans}" />
+
                       <TextBox Classes="block-input"
                                IsVisible="{Binding IsEditing}"
-                               Text="{Binding RawMarkupText}"
+                               Text="{Binding EditableText}"
                                PlaceholderText="{Binding BlockPlaceholder}"
                                FontSize="{Binding BlockFontSize}"
                                FontWeight="{Binding BlockFontWeight}"
@@ -494,9 +597,12 @@
                                                              Margin="0,2"
                                                              Cursor="IBeam" />
 
+                            <controls:HighlightBackdropControl IsVisible="{Binding IsEditing}"
+                                                             HighlightSpans="{Binding HighlightSpans}" />
+
                             <TextBox Classes="block-input"
                                      IsVisible="{Binding IsEditing}"
-                                     Text="{Binding RawMarkupText}"
+                                     Text="{Binding EditableText}"
                                      PlaceholderText="{Binding BlockPlaceholder}"
                                      FontSize="{Binding BlockFontSize}"
                                      FontWeight="{Binding BlockFontWeight}"

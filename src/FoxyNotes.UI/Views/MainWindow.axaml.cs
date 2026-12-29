@@ -12,6 +12,7 @@ public partial class MainWindow : Window
 {
     private readonly MainShellViewModel? _viewModel;
     private bool _allowCloseAfterFlush;
+    private bool _isClosingSequenceStarted;
 
     public MainWindow()
     {
@@ -113,6 +114,26 @@ public partial class MainWindow : Window
                 .ToList();
         };
 
+        viewModel.Editor.RequestPickPdfFilesAsync = async () =>
+        {
+            IReadOnlyList<IStorageFile> picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Importar PDF para anotações (até 5 MB)",
+                AllowMultiple = true,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Documentos PDF")
+                    {
+                        Patterns = ["*.pdf"]
+                    }
+                ]
+            });
+
+            return picked
+                .Select(f => new FileInputRequest(f.Name, f.OpenReadAsync))
+                .ToList();
+        };
+
         viewModel.Settings.RequestOpenExportDestinationAsync = async () =>
         {
             IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -182,11 +203,13 @@ public partial class MainWindow : Window
 
         viewModel.ApplicationExitRequested += async () =>
         {
-            if (_allowCloseAfterFlush)
+            if (_allowCloseAfterFlush || _isClosingSequenceStarted)
             {
                 return;
             }
 
+            _isClosingSequenceStarted = true;
+            Hide();
             await viewModel.ShutdownAsync();
             _allowCloseAfterFlush = true;
             Close();
@@ -204,6 +227,13 @@ public partial class MainWindow : Window
         }
 
         e.Cancel = true;
+        if (_isClosingSequenceStarted)
+        {
+            return;
+        }
+
+        _isClosingSequenceStarted = true;
+        Hide();
         await _viewModel.ShutdownAsync();
         _allowCloseAfterFlush = true;
         Close();

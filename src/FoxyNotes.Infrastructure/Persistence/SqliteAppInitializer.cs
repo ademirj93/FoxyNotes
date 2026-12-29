@@ -3,6 +3,7 @@ using FoxyNotes.Application.Abstractions;
 using FoxyNotes.Domain.Common;
 using FoxyNotes.Domain.Entities;
 using FoxyNotes.Infrastructure.Storage;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -11,10 +12,23 @@ namespace FoxyNotes.Infrastructure.Persistence;
 
 internal sealed class SqliteAppInitializer : IAppInitializer
 {
+    private const string LatestMigrationId = "202612210002_AddNotesFts";
+    private const int CurrentFastSchemaVersion = 1;
+
+    private const string FastPragmasSql = """
+        PRAGMA journal_mode = WAL;
+        PRAGMA synchronous = NORMAL;
+        PRAGMA foreign_keys = ON;
+        PRAGMA temp_store = MEMORY;
+        PRAGMA cache_size = -1024;
+        PRAGMA busy_timeout = 5000;
+        """;
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly LocalStoragePathProvider _storagePaths;
     private readonly IDateTimeProvider _clock;
     private readonly ILogger<SqliteAppInitializer> _logger;
+    private readonly SemaphoreSlim _initGate = new(1, 1);
 
     public SqliteAppInitializer(
         IServiceScopeFactory scopeFactory,
@@ -30,23 +44,87 @@ internal sealed class SqliteAppInitializer : IAppInitializer
 
     public async Task InitializeAsync(CancellationToken ct = default)
     {
-        _storagePaths.EnsureDirectoriesCreated();
-
-        await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
-        FoxyNotesDbContext dbContext = scope.ServiceProvider.GetRequiredService<FoxyNotesDbContext>();
-
-        bool isNewDatabase = !File.Exists(_storagePaths.DatabaseFilePath) || new FileInfo(_storagePaths.DatabaseFilePath).Length == 0;
-        if (isNewDatabase)
+        await _initGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            await dbContext.Database.ExecuteSqlRawAsync("PRAGMA auto_vacuum = INCREMENTAL;", ct).ConfigureAwait(false);
-        }
+            _storagePaths.EnsureDirectoriesCreated();
 
-        await dbContext.Database.MigrateAsync(ct).ConfigureAwait(false);
-        await ConfigureSqlitePragmasAsync(dbContext, ct).ConfigureAwait(false);
-        await VerifyIntegrityAsync(dbContext, ct).ConfigureAwait(false);
-        await BackfillFtsIndexIfNeededAsync(dbContext, ct).ConfigureAwait(false);
-        await EnsureDefaultNotebookAsync(dbContext, ct).ConfigureAwait(false);
-        await dbContext.Database.ExecuteSqlRawAsync("PRAGMA shrink_memory;", ct).ConfigureAwait(false);
+            bool isNewDatabase = !File.Exists(_storagePaths.DatabaseFilePath) ||
+                                 new FileInfo(_storagePaths.DatabaseFilePath).Length == 0;
+
+            if (!isNewDatabase && await TryFastInitializeExistingDatabaseAsync(ct).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            await using AsyncServiceScope scope = _scopeFactory.CreateAsyncScope();
+            FoxyNotesDbContext dbContext = scope.ServiceProvider.GetRequiredService<FoxyNotesDbContext>();
+
+            if (isNewDatabase)
+            {
+                await dbContext.Database.ExecuteSqlRawAsync("PRAGMA auto_vacuum = INCREMENTAL;", ct).ConfigureAwait(false);
+            }
+
+            await dbContext.Database.MigrateAsync(ct).ConfigureAwait(false);
+            await dbContext.Database.ExecuteSqlRawAsync(FastPragmasSql, ct).ConfigureAwait(false);
+            await VerifyIntegrityAsync(dbContext, ct).ConfigureAwait(false);
+            await BackfillFtsIndexIfNeededAsync(dbContext, ct).ConfigureAwait(false);
+            await EnsureDefaultNotebookAsync(dbContext, ct).ConfigureAwait(false);
+            await dbContext.Database.ExecuteSqlRawAsync(
+                $"PRAGMA user_version = {CurrentFastSchemaVersion}; PRAGMA shrink_memory;",
+                ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _initGate.Release();
+        }
+    }
+
+    private async Task<bool> TryFastInitializeExistingDatabaseAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var connection = new SqliteConnection($"Data Source={_storagePaths.DatabaseFilePath};Pooling=True");
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+
+            await using (SqliteCommand pragmaCmd = connection.CreateCommand())
+            {
+                pragmaCmd.CommandText = FastPragmasSql;
+                await pragmaCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            await using (SqliteCommand checkCmd = connection.CreateCommand())
+            {
+                checkCmd.CommandText = $"""
+                    SELECT
+                        (SELECT user_version FROM pragma_user_version),
+                        EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{LatestMigrationId}'),
+                        EXISTS(SELECT 1 FROM "Notebooks" WHERE "DeletedAt" IS NULL);
+                    """;
+
+                await using SqliteDataReader reader = await checkCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    return false;
+                }
+
+                long userVersion = reader.IsDBNull(0) ? 0 : reader.GetInt64(0);
+                bool hasLatestMigration = !reader.IsDBNull(1) && reader.GetInt64(1) == 1;
+                bool hasActiveNotebook = !reader.IsDBNull(2) && reader.GetInt64(2) == 1;
+
+                if (userVersion >= CurrentFastSchemaVersion && hasLatestMigration && hasActiveNotebook)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (SqliteException ex)
+        {
+            _logger.LogDebug(ex, "SQLite fast-init check fell back to full migration pipeline.");
+            return false;
+        }
     }
 
     private static async Task BackfillFtsIndexIfNeededAsync(FoxyNotesDbContext dbContext, CancellationToken ct)
@@ -101,20 +179,6 @@ internal sealed class SqliteAppInitializer : IAppInitializer
                 await connection.CloseAsync().ConfigureAwait(false);
             }
         }
-    }
-
-    private static async Task ConfigureSqlitePragmasAsync(FoxyNotesDbContext dbContext, CancellationToken ct)
-    {
-        const string pragmas = """
-            PRAGMA journal_mode = WAL;
-            PRAGMA synchronous = NORMAL;
-            PRAGMA foreign_keys = ON;
-            PRAGMA temp_store = MEMORY;
-            PRAGMA cache_size = -1024;
-            PRAGMA busy_timeout = 5000;
-            PRAGMA incremental_vacuum(64);
-            """;
-        await dbContext.Database.ExecuteSqlRawAsync(pragmas, ct).ConfigureAwait(false);
     }
 
     private async Task VerifyIntegrityAsync(FoxyNotesDbContext dbContext, CancellationToken ct)

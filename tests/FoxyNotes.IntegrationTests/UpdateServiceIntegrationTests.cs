@@ -475,6 +475,49 @@ public sealed class UpdateServiceIntegrationTests : IAsyncLifetime
         public void Report(T value) => callback(value);
     }
 
+    [Fact]
+    public async Task Android_FourPart_Update_1_0_3_To_1_0_3_1_Should_Detect_Download_And_Prepare_Apk()
+    {
+        byte[] apkBytes = BuildMinimalValidApkBytes();
+        await File.WriteAllBytesAsync(Path.Combine(_releaseArtifactsDir, "FoxyNotes-1.0.3.1-android.apk"), apkBytes);
+
+        UpdateManifestDocument manifest = await UpdateManifestBuilder.BuildFromDirectoryAsync(
+            _releaseArtifactsDir,
+            version: "1.0.3.1",
+            baseDownloadUrl: "https://github.com/ademirj93/FoxyNotes/releases/latest/download",
+            releaseNotes: "Correção download Android e modo lousa",
+            publishedAt: DateTimeOffset.UtcNow);
+
+        string json = UpdateManifestBuilder.SerializeManifest(manifest);
+        _httpHandler.RegisterBytes("https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json", Encoding.UTF8.GetBytes(json), "application/json");
+        _httpHandler.RegisterBytes("https://github.com/ademirj93/FoxyNotes/releases/latest/download/FoxyNotes-1.0.3.1-android.apk", apkBytes);
+
+        await using ServiceProvider sp = await BuildHostAsync(
+            new AppUpdateOptions
+            {
+                InstalledVersionOverride = "1.0.3",
+                DisableExternalProcessLaunchForTesting = true,
+                SimulatedPlatformOverride = UpdatePlatformKind.Android,
+                SimulatedArchitectureOverride = "arm64"
+            });
+
+        await using AsyncServiceScope scope = sp.CreateAsyncScope();
+        IUpdateService updater = scope.ServiceProvider.GetRequiredService<IUpdateService>();
+        await updater.SetManifestUrlAsync("https://github.com/ademirj93/FoxyNotes/releases/latest/download/manifest.json");
+
+        UpdateCheckResultDto check = await updater.CheckForUpdatesAsync();
+        Assert.True(check.IsUpdateAvailable);
+        Assert.Equal("1.0.3.1", check.AvailableUpdate!.LatestVersion);
+        Assert.Equal(UpdatePackageFormat.AndroidApk, check.AvailableUpdate.Asset.PackageFormat);
+
+        DownloadedUpdatePackageDto downloaded = await updater.DownloadAndVerifyPackageAsync(check.AvailableUpdate);
+        Assert.True(File.Exists(downloaded.LocalFilePath));
+
+        UpdateInstallLaunchResultDto applied = await updater.ApplyDownloadedUpdateAsync(downloaded);
+        Assert.True(applied.LaunchedSuccessfully);
+        Assert.Equal(downloaded.LocalFilePath, applied.StagedPackagePath);
+    }
+
     private sealed class StubHttpHandler : HttpMessageHandler
     {
         private readonly Dictionary<string, Func<HttpResponseMessage>> _routes = new(StringComparer.OrdinalIgnoreCase);

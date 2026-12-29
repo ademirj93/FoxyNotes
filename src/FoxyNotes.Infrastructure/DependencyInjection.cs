@@ -8,6 +8,7 @@ using FoxyNotes.Infrastructure.Storage;
 using FoxyNotes.Infrastructure.Updates;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace FoxyNotes.Infrastructure;
 
@@ -36,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
         services.AddScoped<IPreferenceRepository, PreferenceRepository>();
         services.AddSingleton<IAttachmentStorage, LocalAttachmentStorage>();
+        services.TryAddSingleton<IPdfPageRenderer, UnsupportedPdfPageRenderer>();
         services.AddSingleton<ISecureCredentialStore, OsProtectedCredentialStore>();
         services.AddScoped<IDataPortabilityService, LocalDataPortabilityService>();
         services.AddScoped<IUpdateService, HttpUpdateService>();
